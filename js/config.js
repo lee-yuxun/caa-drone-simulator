@@ -1,0 +1,250 @@
+/**
+ * 台灣民航局（CAA）AC-107-005 無人多旋翼機術科測驗 1:1 場地規範、分級制度（基礎／專業基本／G1~G3）與物理配置
+ */
+window.CAA_CONFIG = {
+  FIELD: {
+    H_POS: { x: 0, y: 0, z: 0 },
+    H_DIAMETER: 2.0,
+    H_RADIUS: 1.0,
+
+    PILOT_POS: { x: 0, y: 0, z: 7.0 },
+    PILOT_EYE_HEIGHT: 1.6,
+    EXAMINER_POS: { x: 2.6, y: 0, z: 7.2 },
+
+    P4_Z: -8.0,
+    CIRCLE_RADIUS: 5.0,
+    CORRIDOR_HALF_WIDTH: 2.0,
+    LEFT_CENTER: { x: -5.0, z: -8.0 },
+    RIGHT_CENTER: { x: 5.0, z: -8.0 },
+
+    CONES: {
+      P4: { id: 'P4', x: 0.0, z: -8.0, label: 'P4' },
+      P1: { id: 'P1', x: -5.0, z: -13.0, label: 'P1' },
+      P2: { id: 'P2', x: -10.0, z: -8.0, label: 'P2' },
+      P3: { id: 'P3', x: -5.0, z: -3.0, label: 'P3' },
+      P5: { id: 'P5', x: 5.0, z: -13.0, label: 'P5' },
+      P6: { id: 'P6', x: 10.0, z: -8.0, label: 'P6' },
+      P7: { id: 'P7', x: 5.0, z: -3.0, label: 'P7' }
+    },
+
+    RECT_POINTS: {
+      M0: { id: 'M0', x: 0.0, z: -4.0, label: 'M0' },
+      R1: { id: 'R1', x: 8.0, z: -4.0, label: 'R1' },
+      R2: { id: 'R2', x: 8.0, z: -16.0, label: 'R2' },
+      R3: { id: 'R3', x: -8.0, z: -16.0, label: 'R3' },
+      R4: { id: 'R4', x: -8.0, z: -4.0, label: 'R4' }
+    },
+
+    // 專業高級 G1（400呎 / 視距外 BVLOS / 夜航儀表導引，作業高度 10m）
+    G1_POINTS: {
+      ALT: 10.0,
+      W1: { id: 'N1', x: 10.0, z: -12.0, label: 'N1 航點' },
+      W2: { id: 'N2', x: 0.0,  z: -20.0, label: 'N2 遠端點' },
+      W3: { id: 'N3', x: -10.0, z: -12.0, label: 'N3 返場點' }
+    },
+
+    // 專業高級 G2（農噴與物件投擲作業，作業高度 3m）
+    G2_POINTS: {
+      ALT: 3.0,
+      S1: { id: 'S1', x: 6.0,  z: -4.0,  label: '噴灑起點 S1' },
+      S2: { id: 'S2', x: 6.0,  z: -16.0, label: '換行點 S2' },
+      S3: { id: 'S3', x: 0.0,  z: -16.0, label: '換行點 S3' },
+      S4: { id: 'S4', x: 0.0,  z: -5.0,  label: '噴灑終點 S4' },
+      DROP: { id: 'DROP', x: -6.5, z: -10.0, label: '投擲標靶' }
+    },
+
+    // 專業高級 G3（人群聚集上空 / POI 興趣點環繞，作業高度 8m，圓心 (0, -10)，半徑 6m）
+    G3_POI: {
+      ALT: 8.0,
+      CENTER: { x: 0.0, z: -10.0 },
+      RADIUS: 6.0,
+      SOUTH: { id: 'POI-S', x: 0.0,  z: -4.0,  heading: 0 },
+      WEST:  { id: 'POI-W', x: -6.0, z: -10.0, heading: 90 },
+      NORTH: { id: 'POI-N', x: 0.0,  z: -16.0, heading: 180 },
+      EAST:  { id: 'POI-E', x: 6.0,  z: -10.0, heading: 270 }
+    },
+
+    WINDSOCK_POS: { x: -13.0, y: 0, z: -6.5 },
+    WINDSOCK_HEIGHT: 4.4
+  },
+
+  // 民航局五大報考級別與組別規範
+  LEVELS: {
+    basic: {
+      id: 'basic',
+      name: '基礎級',
+      allowGpsInExam: true,
+      recommendedMode: 'GPS',
+      recommendedCam: 'LOS',
+      recommendedTilt: 10,
+      recommendedWind: 1.2,
+      theme: 'day',
+      passScore: 70,
+      violationPenalty: 4,
+      lateralTolerance: 2.0,
+      landRadius: 1.15,
+      maxLandSpeedY: 1.4,
+      headingToleranceDeg: 26,
+      fig8HeadingToleranceDeg: 68,
+      altViolationMin: 0.5,
+      altViolationMax: 3.0,
+      defaultCourse: 'course1',
+      courses: [
+        { value: 'full_exam', label: '全流程模擬考（三科連貫）' },
+        { value: 'course1',   label: '定點起降與四面停懸' },
+        { value: 'course2',   label: '8 字水平圓' },
+        { value: 'course3',   label: '矩形五邊航線' },
+        { value: 'free',      label: '自由飛行' }
+      ]
+    },
+    pro: {
+      id: 'pro',
+      name: '專業基本級',
+      allowGpsInExam: false,
+      recommendedMode: 'ATTI',
+      recommendedCam: 'LOS',
+      recommendedTilt: 10,
+      recommendedWind: 2.8,
+      theme: 'day',
+      passScore: 80,
+      violationPenalty: 6,
+      lateralTolerance: 1.6,
+      landRadius: 1.0,
+      maxLandSpeedY: 0.95,
+      headingToleranceDeg: 18,
+      fig8HeadingToleranceDeg: 50,
+      altViolationMin: 0.6,
+      altViolationMax: 2.8,
+      defaultCourse: 'course1',
+      courses: [
+        { value: 'full_exam', label: '全流程模擬考（三科連貫）' },
+        { value: 'course1',   label: '定點起降與四面停懸' },
+        { value: 'course2',   label: '8 字水平圓' },
+        { value: 'course3',   label: '矩形五邊航線' },
+        { value: 'free',      label: '自由飛行' }
+      ]
+    },
+    g1: {
+      id: 'g1',
+      name: '高級 G1',
+      allowGpsInExam: false,
+      recommendedMode: 'ATTI',
+      recommendedCam: 'FPV',
+      recommendedTilt: 12,
+      recommendedWind: 3.2,
+      theme: 'night',
+      passScore: 75,
+      violationPenalty: 5,
+      lateralTolerance: 2.4,
+      landRadius: 1.0,
+      maxLandSpeedY: 1.0,
+      headingToleranceDeg: 22,
+      fig8HeadingToleranceDeg: 55,
+      altViolationMin: 7.2,
+      altViolationMax: 13.0,
+      defaultCourse: 'g1_exam',
+      courses: [
+        { value: 'g1_exam', label: 'G1 模擬考：10m 夜航儀表導引' },
+        { value: 'course1', label: '定點起降與四面停懸' },
+        { value: 'free',    label: '自由飛行' }
+      ]
+    },
+    g2: {
+      id: 'g2',
+      name: '高級 G2',
+      allowGpsInExam: true,
+      recommendedMode: 'GPS',
+      recommendedCam: 'LOS',
+      recommendedTilt: 25,
+      recommendedWind: 2.4,
+      theme: 'day',
+      passScore: 75,
+      violationPenalty: 5,
+      lateralTolerance: 1.8,
+      landRadius: 1.0,
+      maxLandSpeedY: 1.1,
+      headingToleranceDeg: 25,
+      fig8HeadingToleranceDeg: 60,
+      altViolationMin: 1.8,
+      altViolationMax: 4.5,
+      defaultCourse: 'g2_exam',
+      courses: [
+        { value: 'g2_exam', label: 'G2 模擬考：3m 農噴與投擲' },
+        { value: 'course3', label: '矩形五邊航線' },
+        { value: 'free',    label: '自由飛行' }
+      ]
+    },
+    g3: {
+      id: 'g3',
+      name: '高級 G3',
+      allowGpsInExam: false,
+      recommendedMode: 'ATTI',
+      recommendedCam: 'FPV',
+      recommendedTilt: 32,
+      recommendedWind: 2.8,
+      theme: 'day',
+      passScore: 75,
+      violationPenalty: 5,
+      lateralTolerance: 2.2,
+      landRadius: 1.0,
+      maxLandSpeedY: 1.0,
+      headingToleranceDeg: 25,
+      fig8HeadingToleranceDeg: 55,
+      altViolationMin: 5.8,
+      altViolationMax: 10.5,
+      defaultCourse: 'g3_exam',
+      courses: [
+        { value: 'g3_exam', label: 'G3 模擬考：8m 興趣點環繞' },
+        { value: 'course2', label: '8 字水平圓' },
+        { value: 'free',    label: '自由飛行' }
+      ]
+    }
+  },
+
+  EXAM: {
+    DURATION_SEC: 30 * 60,
+    HOVER_REQUIRED_SEC: 5.0,
+    ALT_IDEAL_MIN: 1.0,
+    ALT_IDEAL_MAX: 2.0,
+    ALT_VIOLATION_MIN: 0.5,
+    ALT_VIOLATION_MAX: 3.0,
+    LATERAL_TOLERANCE: 2.0,
+    HEADING_TOLERANCE_DEG: 22,
+    FIG8_HEADING_TOLERANCE_DEG: 48,
+    WIND_SAFETY_MEAN_LIMIT: 7.5,
+    WIND_SAFETY_GUST_LIMIT: 10.0
+  },
+
+  PHYSICS: {
+    MASS: 1.65,
+    GRAVITY: 9.81,
+    MAX_TILT_DEG: 28,
+    MAX_YAW_RATE_DEG: 115,
+    MAX_CLIMB_RATE: 3.6,
+    MAX_THRUST_RATIO: 2.18,
+    MOTOR_TAU: 0.055,
+    ATTITUDE_KP: 14.0,
+    ATTITUDE_KD: 4.8,
+    LINEAR_DRAG: 0.26,
+    QUAD_DRAG: 0.085,
+    GPS_POS_KP: 1.35,
+    GPS_VEL_KP: 2.65,
+    GPS_MAX_SPEED: 6.2
+  },
+
+  DEFAULT_CONTROLS: {
+    stickMode: 2,
+    throttleType: 'center',
+    channels: {
+      throttle: { axis: 1, invert: true, trim: 0.0, deadzone: 0.05, expo: 0.2 },
+      yaw:      { axis: 0, invert: false, trim: 0.0, deadzone: 0.06, expo: 0.25 },
+      pitch:    { axis: 3, invert: true, trim: 0.0, deadzone: 0.05, expo: 0.3 },
+      roll:     { axis: 2, invert: false, trim: 0.0, deadzone: 0.05, expo: 0.3 }
+    },
+    aux: {
+      arm:    { type: 'button', index: 0 },
+      mode:   { type: 'button', index: 4 },
+      camera: { type: 'button', index: 3 }
+    }
+  }
+};
