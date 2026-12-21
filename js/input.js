@@ -10,9 +10,11 @@ class InputController {
     // 載入已儲存設定或預設值
     this.config = this.loadConfig(defaultConfig);
 
-    // 鍵盤狀態
+    // 鍵盤與行動觸控搖桿狀態
     this.keys = new Set();
+    this.writtenMode = false;
     this.kbSmoothed = { throttle: 0, yaw: 0, pitch: 0, roll: 0 };
+    this.touchSticks = { leftX: 0, leftY: 0, rightX: 0, rightY: 0, leftActive: false, rightActive: false };
 
     // 手把 / FPV 遙控器狀態
     this.gamepadConnected = false;
@@ -82,6 +84,14 @@ class InputController {
     this.saveConfig();
   }
 
+  setWrittenMode(active) {
+    this.writtenMode = Boolean(active);
+    if (this.writtenMode) {
+      this.keys.clear();
+      this.kbSmoothed = { throttle: 0, yaw: 0, pitch: 0, roll: 0 };
+    }
+  }
+
   bindEvents() {
     window.addEventListener('gamepadconnected', (e) => {
       this.gamepadIndex = e.gamepad.index;
@@ -130,6 +140,14 @@ class InputController {
 
       // 僅在校準視窗之數字/文字輸入框內輸入時略過飛行快捷鍵
       if (isTextEntry(e.target)) return;
+
+      // 學科測驗模式下完全隔離飛行搖桿按鍵，轉交學科作答快捷鍵處理
+      if (this.writtenMode) {
+        if (!e.repeat && this.callbacks.onWrittenKey) {
+          this.callbacks.onWrittenKey(e.code, e);
+        }
+        return;
+      }
 
       if (flightControlCodes.has(e.code)) {
         e.preventDefault();
@@ -314,35 +332,123 @@ class InputController {
     return pad;
   }
 
+  /**
+   * 綁定行動裝置雙拇指虛擬觸控搖桿（支援雙指獨立 Pointer ID 同步多點觸控與自動回中）
+   */
+  bindVirtualTouchPads(leftPad, leftKnob, rightPad, rightKnob) {
+    const setupPad = (padEl, knobEl, side) => {
+      if (!padEl || !knobEl || !padEl.addEventListener) return;
+      let activePointerId = null;
+      let centerX = 0;
+      let centerY = 0;
+      const maxRadius = 42;
+
+      const updateStickFromEvent = (e) => {
+        const dx = (e.clientX || 0) - centerX;
+        const dy = (e.clientY || 0) - centerY;
+        const dist = Math.hypot(dx, dy);
+        const clampedDist = Math.min(dist, maxRadius);
+        const angle = dist > 1e-4 ? Math.atan2(dy, dx) : 0;
+        const ox = Math.cos(angle) * clampedDist;
+        const oy = Math.sin(angle) * clampedDist;
+
+        const nx = THREE.MathUtils.clamp(ox / maxRadius, -1, 1);
+        const ny = THREE.MathUtils.clamp(-oy / maxRadius, -1, 1); // 向上為正
+
+        if (side === 'left') {
+          this.touchSticks.leftX = nx;
+          this.touchSticks.leftY = ny;
+        } else {
+          this.touchSticks.rightX = nx;
+          this.touchSticks.rightY = ny;
+        }
+        knobEl.style.transform = `translate(calc(-50% + ${ox.toFixed(1)}px), calc(-50% + ${oy.toFixed(1)}px))`;
+      };
+
+      const resetPad = () => {
+        activePointerId = null;
+        if (side === 'left') {
+          this.touchSticks.leftX = 0;
+          this.touchSticks.leftY = 0;
+          this.touchSticks.leftActive = false;
+        } else {
+          this.touchSticks.rightX = 0;
+          this.touchSticks.rightY = 0;
+          this.touchSticks.rightActive = false;
+        }
+        knobEl.style.transform = 'translate(-50%, -50%)';
+      };
+
+      padEl.addEventListener('pointerdown', (e) => {
+        if (activePointerId !== null) return;
+        e.preventDefault();
+        e.stopPropagation();
+        activePointerId = e.pointerId !== undefined ? e.pointerId : 1;
+        if (padEl.setPointerCapture && e.pointerId !== undefined) {
+          try { padEl.setPointerCapture(e.pointerId); } catch (_) {}
+        }
+        const rect = padEl.getBoundingClientRect ? padEl.getBoundingClientRect() : { left: 0, top: 0, width: 116, height: 116 };
+        centerX = rect.left + rect.width / 2;
+        centerY = rect.top + rect.height / 2;
+        if (side === 'left') this.touchSticks.leftActive = true;
+        else this.touchSticks.rightActive = true;
+        updateStickFromEvent(e);
+      });
+
+      padEl.addEventListener('pointermove', (e) => {
+        const pid = e.pointerId !== undefined ? e.pointerId : 1;
+        if (activePointerId === null || pid !== activePointerId) return;
+        e.preventDefault();
+        updateStickFromEvent(e);
+      });
+
+      padEl.addEventListener('pointerup', (e) => {
+        const pid = e.pointerId !== undefined ? e.pointerId : 1;
+        if (pid === activePointerId) resetPad();
+      });
+
+      padEl.addEventListener('pointercancel', resetPad);
+    };
+
+    setupPad(leftPad, leftKnob, 'left');
+    setupPad(rightPad, rightKnob, 'right');
+  }
+
   update(dt) {
     const pad = this.pollGamepad();
 
-    // 1. 鍵盤輸入計算（支援 Shift 微操精準減半模式，支援 Mode 2 / Mode 1 搖桿手位對應）
+    // 1. 鍵盤與行動觸控搖桿輸入計算（支援 Mode 2 / Mode 1 搖桿手位對應）
     const fineScale = (this.keys.has('ShiftLeft') || this.keys.has('ShiftRight')) ? 0.48 : 0.85;
     const isMode2 = this.config.stickMode === 2;
 
-    const leftVert = (this.keys.has('KeyW') ? 1 : 0) - (this.keys.has('KeyS') ? 1 : 0);
-    const leftHoriz = (this.keys.has('KeyD') ? 1 : 0) - (this.keys.has('KeyA') ? 1 : 0);
-    const rightVert = (this.keys.has('ArrowUp') ? 1 : 0) - (this.keys.has('ArrowDown') ? 1 : 0);
-    const rightHoriz = (this.keys.has('ArrowRight') ? 1 : 0) - (this.keys.has('ArrowLeft') ? 1 : 0);
+    const kbLeftV = ((this.keys.has('KeyW') ? 1 : 0) - (this.keys.has('KeyS') ? 1 : 0)) * fineScale;
+    const kbLeftH = ((this.keys.has('KeyD') ? 1 : 0) - (this.keys.has('KeyA') ? 1 : 0)) * fineScale;
+    const kbRightV = ((this.keys.has('ArrowUp') ? 1 : 0) - (this.keys.has('ArrowDown') ? 1 : 0)) * fineScale;
+    const kbRightH = ((this.keys.has('ArrowRight') ? 1 : 0) - (this.keys.has('ArrowLeft') ? 1 : 0)) * fineScale;
+
+    const touchActive = this.touchSticks.leftActive || this.touchSticks.rightActive;
+    const leftVert = touchActive ? this.touchSticks.leftY : kbLeftV;
+    const leftHoriz = touchActive ? this.touchSticks.leftX : kbLeftH;
+    const rightVert = touchActive ? this.touchSticks.rightY : kbRightV;
+    const rightHoriz = touchActive ? this.touchSticks.rightX : kbRightH;
 
     const kbTarget = {
-      throttle: (isMode2 ? leftVert : rightVert) * fineScale,
-      yaw: leftHoriz * fineScale,
-      pitch: (isMode2 ? rightVert : leftVert) * fineScale,
-      roll: rightHoriz * fineScale
+      throttle: isMode2 ? leftVert : rightVert,
+      yaw: leftHoriz,
+      pitch: isMode2 ? rightVert : leftVert,
+      roll: rightHoriz
     };
 
-    const smoothRate = Math.min(1, dt * 13);
+    const smoothRate = touchActive ? Math.min(1, dt * 22) : Math.min(1, dt * 13);
     this.kbSmoothed.throttle += (kbTarget.throttle - this.kbSmoothed.throttle) * smoothRate;
     this.kbSmoothed.yaw += (kbTarget.yaw - this.kbSmoothed.yaw) * smoothRate;
     this.kbSmoothed.pitch += (kbTarget.pitch - this.kbSmoothed.pitch) * smoothRate;
     this.kbSmoothed.roll += (kbTarget.roll - this.kbSmoothed.roll) * smoothRate;
 
-    const kbActive = Math.abs(leftVert) + Math.abs(leftHoriz) + Math.abs(rightVert) + Math.abs(rightHoriz) > 0;
+    const kbOrTouchActive = touchActive || (Math.abs(kbLeftV) + Math.abs(kbLeftH) + Math.abs(kbRightV) + Math.abs(kbRightH) > 0);
 
-    // 若玩家在地面未解鎖直接按油門爬升鍵，貼心自動解鎖起飛
-    if (kbActive && kbTarget.throttle > 0.2 && this.callbacks.onAutoArmRequest) {
+    // 若玩家在地面未解鎖直接推升油門，自動解鎖起飛
+    if (kbOrTouchActive && kbTarget.throttle > 0.22 && this.callbacks.onAutoArmRequest) {
       this.callbacks.onAutoArmRequest();
     }
 
@@ -366,8 +472,8 @@ class InputController {
       });
     }
 
-    // 3. 混合輸出（若鍵盤正在按壓則優先採用鍵盤，否則若有連接手把採用手把）
-    if (pad && !kbActive) {
+    // 3. 混合輸出
+    if (pad && !kbOrTouchActive) {
       this.output.throttle = gpOut.throttle;
       this.output.yaw = gpOut.yaw;
       this.output.pitch = gpOut.pitch;
@@ -380,7 +486,7 @@ class InputController {
       this.output.pitch = Math.abs(this.kbSmoothed.pitch) < 0.005 ? 0 : this.kbSmoothed.pitch;
       this.output.roll = Math.abs(this.kbSmoothed.roll) < 0.005 ? 0 : this.kbSmoothed.roll;
       this.output.throttleType = 'center';
-      this.output.activeSource = 'keyboard';
+      this.output.activeSource = touchActive ? 'touch' : 'keyboard';
     }
 
     return this.output;

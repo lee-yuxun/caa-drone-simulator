@@ -2,7 +2,7 @@
 <html lang="zh-Hant-TW">
 <head>
   <meta charset="UTF-8" />
-  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no" />
   <title>無人機考照模擬器</title>
   <link rel="stylesheet" href="css/style.css" />
 </head>
@@ -13,15 +13,30 @@
   <!-- FPV 機載極簡取景器 -->
   <canvas id="fpv-osd"></canvas>
 
-  <!-- 左下選用俯視雷達（預設隱藏，保持視野純淨） -->
+  <!-- 左下選用俯視雷達（預設隱藏） -->
   <div id="pip-container" class="hidden">
     <canvas id="pip-canvas"></canvas>
+  </div>
+
+  <!-- 行動裝置雙拇指虛擬觸控搖桿（預設桌機隱藏，觸控螢幕自動啟用） -->
+  <div id="touch-sticks-layer" class="hidden">
+    <div id="touch-pad-left" class="touch-pad touch-pad-left">
+      <div id="touch-knob-left" class="touch-knob"></div>
+    </div>
+    <div id="touch-pad-right" class="touch-pad touch-pad-right">
+      <div id="touch-knob-right" class="touch-knob"></div>
+    </div>
   </div>
 
   <!-- 頂部導覽列（Apple 毛玻璃膠囊設計） -->
   <header id="top-bar">
     <div class="top-group">
-      <div class="apple-capsule">
+      <div class="apple-capsule mode-switch-capsule">
+        <button id="tab-practical" type="button" tabindex="-1" class="mode-tab active">術科</button>
+        <button id="tab-written" type="button" tabindex="-1" class="mode-tab">學科</button>
+      </div>
+
+      <div id="practical-nav-capsule" class="apple-capsule">
         <div id="level-dropdown" class="custom-dropdown">
           <button id="level-trigger" type="button" tabindex="-1" class="dropdown-trigger">
             <span id="level-label">專業基本級</span>
@@ -80,6 +95,8 @@
       <span id="stage-chip-1" class="s-dot active"></span>
       <span id="stage-chip-2" class="s-dot"></span>
       <span id="stage-chip-3" class="s-dot"></span>
+      <span id="stage-chip-4" class="s-dot"></span>
+      <span id="stage-chip-5" class="s-dot"></span>
     </div>
     <span id="task-meta" class="task-step-num">1/7</span>
     <span id="task-title" class="task-title">自 H 點起飛至 1 ~ 2 公尺</span>
@@ -92,8 +109,12 @@
     </div>
   </section>
 
-  <!-- 輕柔狀態提示（僅於超限或強風時浮現） -->
+  <!-- 輕柔狀態與口誦提示（僅於觸發時浮現） -->
   <div id="alert-stack">
+    <div id="callout-banner" class="alert-banner">
+      <span class="status-dot dot-green"></span>
+      <span id="callout-text">口誦宣告：3 · 2 · 1 · Go！</span>
+    </div>
     <div id="wind-safety-banner" class="alert-banner">
       <span class="status-dot dot-orange"></span>
       <span id="wind-safety-text">風速逾安全上限</span>
@@ -108,8 +129,8 @@
   <aside id="settings-popover" class="hidden">
     <div class="slider-row">
       <div class="slider-label-line">
-        <span>風速</span>
-        <span id="val-wind-speed" class="slider-val">2.8 m/s</span>
+        <span>風速與蒲福風級</span>
+        <span id="val-wind-speed" class="slider-val">2.8 m/s · 2級</span>
       </div>
       <input id="slider-wind-speed" tabindex="-1" type="range" min="0" max="12" step="0.1" value="2.8" />
     </div>
@@ -124,17 +145,39 @@
 
     <div class="slider-row">
       <div class="slider-label-line">
+        <span>日照方向</span>
+      </div>
+      <div class="seg-control-3">
+        <button id="sun-normal" type="button" tabindex="-1" class="seg-btn active">順光</button>
+        <button id="sun-side" type="button" tabindex="-1" class="seg-btn">側光</button>
+        <button id="sun-backlight" type="button" tabindex="-1" class="seg-btn">逆光</button>
+      </div>
+    </div>
+
+    <div class="slider-row">
+      <div class="slider-label-line">
         <span>鏡頭俯角</span>
         <span id="val-fpv-tilt" class="slider-val">10°</span>
       </div>
       <input id="slider-fpv-tilt" tabindex="-1" type="range" min="0" max="45" step="1" value="10" />
     </div>
 
-    <div class="quick-chips">
+    <div class="quick-chips-2x2">
       <button id="chip-trail" type="button" tabindex="-1" class="chip-toggle active">航跡</button>
       <button id="chip-radar" type="button" tabindex="-1" class="chip-toggle">雷達</button>
       <button id="chip-audio" type="button" tabindex="-1" class="chip-toggle active">聲音</button>
+      <button id="chip-touch" type="button" tabindex="-1" class="chip-toggle">觸控搖桿</button>
     </div>
+
+    <button id="btn-open-written" type="button" tabindex="-1" class="apple-list-btn">
+      <span>學科題庫與模擬測驗</span>
+      <svg class="icon-svg" viewBox="0 0 16 16" style="opacity:0.5;"><polyline points="6 4 10 8 6 12"/></svg>
+    </button>
+
+    <button id="btn-open-replay" type="button" tabindex="-1" class="apple-list-btn">
+      <span>檢視 3D 軌跡重播</span>
+      <svg class="icon-svg" viewBox="0 0 16 16" style="opacity:0.5;"><polyline points="6 4 10 8 6 12"/></svg>
+    </button>
 
     <button id="btn-calib" type="button" tabindex="-1" class="apple-list-btn">
       <span>遙控器與搖桿設定</span>
@@ -177,7 +220,266 @@
     </div>
   </footer>
 
-  <!-- 遙控器設定視窗（macOS 系統設定風格） -->
+  <!-- 3D 軌跡重播與多維度著色控制列（僅於重播模式顯示） -->
+  <div id="replay-bar" class="hidden">
+    <button id="btn-replay-play" type="button" tabindex="-1" class="dock-pill-btn">暫停</button>
+    <input id="slider-replay-time" tabindex="-1" class="replay-scrubber" type="range" min="0" max="1000" step="1" value="0" />
+    <span id="replay-time-text" class="replay-time">00:00 / 00:00</span>
+
+    <div class="v-divider"></div>
+
+    <div class="seg-control-3" style="min-width:154px;">
+      <button id="replay-col-offset" type="button" tabindex="-1" class="seg-btn active">偏移</button>
+      <button id="replay-col-speed" type="button" tabindex="-1" class="seg-btn">速度</button>
+      <button id="replay-col-yaw" type="button" tabindex="-1" class="seg-btn">轉頭</button>
+    </div>
+
+    <div class="v-divider"></div>
+
+    <button id="btn-replay-exit" type="button" tabindex="-1" class="dock-pill-btn">結束重播</button>
+  </div>
+
+  <!-- 民航局學科題庫與電腦模擬測驗工作區（切換至「學科」時顯示） -->
+  <section id="written-workspace" class="hidden" aria-label="民航局遙控無人機學科測驗">
+    <div class="written-sheet">
+      <!-- 1. 學科首頁儀表板 -->
+      <div id="written-home-view" class="written-view">
+        <div class="wh-header">
+          <div>
+            <h1 class="wh-title">遙控無人機學科測驗與題庫</h1>
+            <p class="wh-subtitle">依民航局學科規範設計 · 四選一單選不倒扣 · 滿分 100 分（80 分及格）</p>
+          </div>
+          <button id="btn-wh-back-flight" type="button" class="btn">返回術科飛行</button>
+        </div>
+
+        <div class="wh-kpi-grid">
+          <div class="wh-kpi-card">
+            <span class="telem-label">題庫掌握度</span>
+            <span id="wh-kpi-mastery" class="wh-kpi-val">0%</span>
+            <span id="wh-kpi-mastery-sub" class="wh-kpi-sub">0 / 80 題已熟練</span>
+          </div>
+          <div class="wh-kpi-card">
+            <span class="telem-label">普通證最佳</span>
+            <span id="wh-kpi-ord" class="wh-kpi-val">--</span>
+            <span class="wh-kpi-sub">20 題 · 80 分及格</span>
+          </div>
+          <div class="wh-kpi-card">
+            <span class="telem-label">專業證最佳</span>
+            <span id="wh-kpi-pro" class="wh-kpi-val">--</span>
+            <span class="wh-kpi-sub">40 題 · 80 分及格</span>
+          </div>
+          <div class="wh-kpi-card">
+            <span class="telem-label">弱點與收藏</span>
+            <span id="wh-kpi-mistakes" class="wh-kpi-val">0 題</span>
+            <span id="wh-kpi-acc-sub" class="wh-kpi-sub">累計作答 0 題</span>
+          </div>
+        </div>
+
+        <div class="wh-section-label">正式模擬測驗（限時倒數 · 交卷計分與章節診斷）</div>
+        <div class="wh-mock-grid">
+          <button type="button" class="wh-mock-card" data-preset="ordinary">
+            <div class="wh-mock-tag">普通操作證</div>
+            <div class="wh-mock-name">普通操作證模擬考</div>
+            <div class="wh-mock-meta">20 題 · 30 分鐘 · 答對 16 題及格</div>
+          </button>
+          <button type="button" class="wh-mock-card featured" data-preset="professional">
+            <div class="wh-mock-tag">專業操作證</div>
+            <div class="wh-mock-name">專業操作證模擬考</div>
+            <div class="wh-mock-meta">40 題 · 60 分鐘 · 答對 32 題及格</div>
+          </button>
+          <button type="button" class="wh-mock-card" data-preset="renewal">
+            <div class="wh-mock-tag">屆期換證</div>
+            <div class="wh-mock-name">專業屆期換證測驗</div>
+            <div class="wh-mock-meta">20 題 · 30 分鐘 · 法規與應變精選</div>
+          </button>
+        </div>
+
+        <div class="wh-section-head-row">
+          <span class="wh-section-label">四大章節與弱點專項練習（作答即時顯示白話解析）</span>
+          <button id="btn-wh-clear-mistakes" type="button" class="wh-text-btn">重置錯題與收藏</button>
+        </div>
+
+        <div class="wh-chapter-grid">
+          <button type="button" class="wh-chapter-btn" data-preset="ch1">
+            <div class="wh-ch-top">
+              <span class="wh-ch-title">第一章 · 民用航空法及相關法規</span>
+              <span id="wh-ch1-pct" class="wh-ch-pct">0%</span>
+            </div>
+            <div class="wh-ch-desc">註冊門檻、操作證分級、400 呎與禁限航區、法人申請、保險與罰則</div>
+            <div class="wh-bar-track"><div id="wh-ch1-bar" class="wh-bar-fill"></div></div>
+          </button>
+
+          <button type="button" class="wh-chapter-btn" data-preset="ch2">
+            <div class="wh-ch-top">
+              <span class="wh-ch-title">第二章 · 基礎飛行原理</span>
+              <span id="wh-ch2-pct" class="wh-ch-pct">0%</span>
+            </div>
+            <div class="wh-ch-desc">多旋翼反扭矩、地面效應、渦環狀態、攻角失速、LiPo 電池與感測器</div>
+            <div class="wh-bar-track"><div id="wh-ch2-bar" class="wh-bar-fill"></div></div>
+          </button>
+
+          <button type="button" class="wh-chapter-btn" data-preset="ch3">
+            <div class="wh-ch-top">
+              <span class="wh-ch-title">第三章 · 氣象</span>
+              <span id="wh-ch3-pct" class="wh-ch-pct">0%</span>
+            </div>
+            <div class="wh-ch-desc">標準大氣、密度高度、蒲福風級、背風亂流、露點雲霧與 METAR 電碼</div>
+            <div class="wh-bar-track"><div id="wh-ch3-bar" class="wh-bar-fill"></div></div>
+          </button>
+
+          <button type="button" class="wh-chapter-btn" data-preset="ch4">
+            <div class="wh-ch-top">
+              <span class="wh-ch-title">第四章 · 緊急處置與飛行決策</span>
+              <span id="wh-ch4-pct" class="wh-ch-pct">0%</span>
+            </div>
+            <div class="wh-ch-desc">IMSAFE 身心檢核、酒精規範、PAVE 風險管理、失控返航與迫降原則</div>
+            <div class="wh-bar-track"><div id="wh-ch4-bar" class="wh-bar-fill"></div></div>
+          </button>
+
+          <button type="button" class="wh-chapter-btn compact" data-preset="quick10">
+            <div class="wh-ch-top">
+              <span class="wh-ch-title">綜合快速刷題（10 題）</span>
+              <span class="wh-ch-arrow">開始</span>
+            </div>
+            <div class="wh-ch-desc">跨章節智慧加權抽選，適合考前五分鐘暖身</div>
+          </button>
+
+          <button id="btn-wh-mistakes" type="button" class="wh-chapter-btn compact" data-preset="mistakes">
+            <div class="wh-ch-top">
+              <span class="wh-ch-title">錯題與收藏複習本</span>
+              <span id="wh-mistakes-badge" class="wh-ch-pct">0 題</span>
+            </div>
+            <div class="wh-ch-desc">專攻曾答錯或標記星號之弱點考題，答對自動消減權重</div>
+          </button>
+        </div>
+      </div>
+
+      <!-- 2. 作答視圖（模擬考與即時練習共用） -->
+      <div id="written-quiz-view" class="written-view hidden">
+        <div class="wq-topbar">
+          <div class="wq-topbar-left">
+            <button id="btn-wq-back" type="button" class="btn">結束返回</button>
+            <div>
+              <div id="wq-preset-title" class="wq-preset-title">專業操作證模擬考</div>
+              <div class="wq-meta-line">
+                <span id="wq-chapter-badge" class="wq-badge">第一章 · 法規</span>
+                <span id="wq-progress-text" class="wq-progress-text">第 1 / 40 題</span>
+              </div>
+            </div>
+          </div>
+          <div class="wq-topbar-right">
+            <button id="btn-wq-flag" type="button" class="btn" title="快捷鍵 F">標記待查</button>
+            <button id="btn-wq-submit" type="button" class="btn btn-primary">交卷計分</button>
+          </div>
+        </div>
+
+        <!-- 題號快速跳轉矩陣 -->
+        <div id="wq-nav-grid" class="wq-nav-grid"></div>
+
+        <!-- 尚有未作答題目之輕量確認列 -->
+        <div id="wq-confirm-bar" class="wq-confirm-bar hidden">
+          <span id="wq-confirm-text">尚有未作答題目，確定現在交卷嗎？</span>
+          <div style="display:flex;gap:8px;">
+            <button id="btn-wq-confirm-cancel" type="button" class="btn">繼續作答</button>
+            <button id="btn-wq-confirm-yes" type="button" class="btn btn-primary">確定交卷</button>
+          </div>
+        </div>
+
+        <!-- 題目與四選一選項區 -->
+        <div class="wq-question-card">
+          <div id="wq-question-text" class="wq-question-text"></div>
+          <div id="wq-options-list" class="wq-options-list"></div>
+
+          <!-- 即時練習模式之白話詳解面板 -->
+          <div id="wq-exp-box" class="wq-exp-box hidden">
+            <div id="wq-exp-status" class="wq-exp-status">回答正確</div>
+            <div id="wq-exp-text" class="wq-exp-text"></div>
+          </div>
+        </div>
+
+        <div class="wq-footer">
+          <span class="wq-shortcut-hint">鍵盤 1 ~ 4 選答 · 左右方向鍵或 Enter 換題 · F 標記</span>
+          <div class="wq-nav-btns">
+            <button id="btn-wq-prev" type="button" class="btn">上一題</button>
+            <button id="btn-wq-next" type="button" class="btn btn-primary">下一題</button>
+          </div>
+        </div>
+      </div>
+
+      <!-- 3. 交卷結算與逐題詳解檢討視圖 -->
+      <div id="written-review-view" class="written-view hidden">
+        <div class="wr-header">
+          <div>
+            <div id="wr-preset-label" class="wh-subtitle">專業操作證模擬考 · 成績評鑑</div>
+            <div class="wr-score-row">
+              <span id="wr-grade-badge" class="wr-grade pass">合格通過</span>
+              <span id="wr-score-num" class="wr-score-num">90 分</span>
+              <span id="wr-score-detail" class="wr-score-detail">答對 36 / 40 題 · 耗時 08m 15s</span>
+            </div>
+          </div>
+          <div style="display:flex;gap:8px;flex-wrap:wrap;">
+            <button id="btn-wr-retry" type="button" class="btn btn-primary">重新測驗</button>
+            <button id="btn-wr-home" type="button" class="btn">學科首頁</button>
+          </div>
+        </div>
+
+        <!-- 四大章節正確率診斷 -->
+        <div id="wr-chapter-bars" class="wr-chapter-bars"></div>
+
+        <div class="wr-filter-row">
+          <span class="wh-section-label">試題解析檢討</span>
+          <div class="seg-control-3" style="min-width:220px;">
+            <button id="wr-filter-all" type="button" class="seg-btn active">全部題目</button>
+            <button id="wr-filter-wrong" type="button" class="seg-btn">僅看錯題</button>
+            <button id="wr-filter-flagged" type="button" class="seg-btn">已標記</button>
+          </div>
+        </div>
+
+        <div id="wr-review-list" class="wr-review-list"></div>
+      </div>
+    </div>
+  </section>
+
+  <!-- 考前 360° 檢查、任務設定與緊急處置口試快篩視窗（全流程模擬考啟動時顯示） -->
+  <div id="preflight-modal" class="modal-backdrop">
+    <div class="modal-card preflight-card">
+      <div class="modal-header">
+        <div>
+          <div id="pf-title" class="modal-title">術科考前檢查與緊急處置口試</div>
+          <div class="modal-subtitle">完成飛行前 360° 檢查與應變確認後進入起飛線（日常練習亦可直接略過）</div>
+        </div>
+      </div>
+
+      <div class="pf-section">
+        <div class="pf-sec-title">1. 飛行前 360 度機體與環境安全檢查</div>
+        <div class="pf-check-grid">
+          <label class="pf-check-item"><input id="pf-chk-1" type="checkbox" checked /> 螺旋槳鎖緊無裂痕</label>
+          <label class="pf-check-item"><input id="pf-chk-2" type="checkbox" checked /> 機體與遙控器電量充足</label>
+          <label class="pf-check-item"><input id="pf-chk-3" type="checkbox" checked /> 航行燈、感測器與模式正常</label>
+          <label class="pf-check-item"><input id="pf-chk-4" type="checkbox" checked /> 風速低於上限且周邊淨空</label>
+        </div>
+      </div>
+
+      <div id="pf-mission-box" class="pf-section" style="display:none;">
+        <div id="pf-mission-title" class="pf-sec-title">2. 高級組飛行任務圖卡參數核對</div>
+        <div id="pf-mission-detail" style="font-size:12px;color:var(--text-primary);line-height:1.5;"></div>
+      </div>
+
+      <div class="pf-section">
+        <div class="pf-sec-title">緊急處置程序口試抽題（穩住 → 確認 → 排除 → 安全返降）</div>
+        <div id="pf-oral-q" style="font-size:12.5px;font-weight:500;line-height:1.45;"></div>
+        <div id="pf-oral-options" style="display:flex;flex-direction:column;gap:6px;"></div>
+        <div id="pf-oral-feedback" style="font-size:11.5px;color:var(--text-secondary);min-height:16px;"></div>
+      </div>
+
+      <div style="display:flex;justify-content:space-between;align-items:center;">
+        <button id="btn-pf-skip" type="button" class="btn">略過直接起飛</button>
+        <button id="btn-pf-start" type="button" class="btn btn-primary">完成檢核，進入測驗</button>
+      </div>
+    </div>
+  </div>
+
+  <!-- 遙控器設定視窗 -->
   <div id="calib-modal" class="modal-backdrop">
     <div class="modal-card">
       <div class="modal-header">
@@ -338,7 +640,7 @@
     </div>
   </div>
 
-  <!-- 測驗結算視窗 -->
+  <!-- 測驗結算與逐段精細評等視窗 -->
   <div id="result-modal" class="modal-backdrop">
     <div class="modal-card result-card">
       <div id="res-level-badge" style="font-size:12px;color:var(--text-secondary);">測驗結果</div>
@@ -347,11 +649,11 @@
 
       <div class="result-stats">
         <div>
-          <div class="telem-label">評分</div>
-          <div id="res-score" class="telem-val">100 分</div>
+          <div class="telem-label">綜合評等</div>
+          <div id="res-score" class="telem-val">通過（100 分）</div>
         </div>
         <div>
-          <div class="telem-label">違失</div>
+          <div class="telem-label">偏離次數</div>
           <div id="res-violations" class="telem-val">0 次</div>
         </div>
         <div>
@@ -364,11 +666,16 @@
         </div>
       </div>
 
+      <!-- 全流程分科明細 -->
       <div id="stage-breakdown" class="stage-breakdown"></div>
 
-      <div style="display:flex;gap:10px;margin-top:4px;">
+      <!-- 逐段誤差評等明細（優良 / 合格 / 擦邊 / 失格） -->
+      <div id="segment-breakdown" class="segment-list"></div>
+
+      <div style="display:flex;gap:8px;margin-top:4px;flex-wrap:wrap;justify-content:center;">
+        <button id="btn-result-replay" type="button" class="btn">3D 軌跡重播</button>
         <button id="btn-result-retry" type="button" class="btn btn-primary">重新測驗</button>
-        <button id="btn-result-close" type="button" class="btn">完成</button>
+        <button id="btn-result-close" type="button" class="btn">關閉</button>
       </div>
     </div>
   </div>
@@ -380,6 +687,8 @@
   <script src="js/input.js"></script>
   <script src="js/exam.js"></script>
   <script src="js/hud.js"></script>
+  <script src="js/replay.js"></script>
+  <script src="js/written.js"></script>
   <script src="js/app.js"></script>
 
   <script type="module">

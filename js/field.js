@@ -47,6 +47,7 @@ class CAAFieldScene {
 
   buildSkyAndLights() {
     this.currentTheme = 'day';
+    this.sunMode = 'normal'; // 'normal' | 'side' | 'backlight'
 
     // 半球環境光
     this.hemiLight = new THREE.HemisphereLight(0xdbeafe, 0x3f4e3c, 0.85);
@@ -60,7 +61,7 @@ class CAAFieldScene {
     this.dirLight.shadow.mapSize.width = 2048;
     this.dirLight.shadow.mapSize.height = 2048;
     this.dirLight.shadow.camera.near = 5;
-    this.dirLight.shadow.camera.far = 95;
+    this.dirLight.shadow.camera.far = 110;
     const d = 26;
     this.dirLight.shadow.camera.left = -d;
     this.dirLight.shadow.camera.right = d;
@@ -68,6 +69,32 @@ class CAAFieldScene {
     this.dirLight.shadow.camera.bottom = -d;
     this.dirLight.shadow.bias = -0.0004;
     this.scene.add(this.dirLight);
+
+    // 逆光眩光太陽圓盤與光暈（僅於日間逆光訓練模式開啟）
+    this.sunGroup = new THREE.Group();
+    const sunCore = new THREE.Mesh(
+      new THREE.CircleGeometry(2.6, 32),
+      new THREE.MeshBasicMaterial({ color: 0xfffef0, fog: false })
+    );
+    const haloCanvas = document.createElement('canvas');
+    haloCanvas.width = 128;
+    haloCanvas.height = 128;
+    const hctx = haloCanvas.getContext('2d');
+    const hGrad = hctx.createRadialGradient(64, 64, 4, 64, 64, 64);
+    hGrad.addColorStop(0.0, 'rgba(255, 250, 220, 0.92)');
+    hGrad.addColorStop(0.35, 'rgba(255, 215, 130, 0.36)');
+    hGrad.addColorStop(1.0, 'rgba(255, 200, 110, 0.0)');
+    hctx.fillStyle = hGrad;
+    hctx.fillRect(0, 0, 128, 128);
+    const haloTex = new THREE.CanvasTexture(haloCanvas);
+    const sunHalo = new THREE.Sprite(
+      new THREE.SpriteMaterial({ map: haloTex, transparent: true, depthWrite: false, fog: false })
+    );
+    sunHalo.scale.set(28, 28, 1);
+    this.sunGroup.add(sunCore, sunHalo);
+    this.sunGroup.position.set(0, 15, -68);
+    this.sunGroup.visible = false;
+    this.scene.add(this.sunGroup);
 
     const makeSkyTex = (stops) => {
       const c = document.createElement('canvas');
@@ -87,6 +114,12 @@ class CAAFieldScene {
       [0.72, '#bae6fd'],
       [1.0, '#e2e8f0']
     ]);
+    this.backlightSkyTex = makeSkyTex([
+      [0.0, '#2563eb'],
+      [0.45, '#7dd3fc'],
+      [0.76, '#fef3c7'],
+      [1.0, '#fffbeb']
+    ]);
     this.nightSkyTex = makeSkyTex([
       [0.0, '#050b18'],
       [0.45, '#0f1e3a'],
@@ -99,20 +132,61 @@ class CAAFieldScene {
     this.scene.add(new THREE.Mesh(skyGeo, this.skyMat));
   }
 
-  setLightingTheme(theme = 'day') {
-    if (this.currentTheme === theme) return;
-    this.currentTheme = theme;
-    const isNight = theme === 'night';
-    this.skyMat.map = isNight ? this.nightSkyTex : this.daySkyTex;
+  applyLightingState() {
+    const isNight = this.currentTheme === 'night';
+    if (isNight) {
+      this.skyMat.map = this.nightSkyTex;
+      this.scene.background.setHex(0x0b162c);
+      this.scene.fog.color.setHex(0x152847);
+      this.hemiLight.intensity = 0.36;
+      this.dirLight.intensity = 0.42;
+      this.dirLight.color.setHex(0x93c5fd);
+      this.dirLight.position.set(16, 34, 18);
+      if (this.sunGroup) this.sunGroup.visible = false;
+    } else if (this.sunMode === 'backlight') {
+      // 逆光訓練模式：太陽位於考場正北方低仰角直視考生，機身正面呈暗部剪影考驗辨識力
+      this.skyMat.map = this.backlightSkyTex;
+      this.scene.background.setHex(0x93c5fd);
+      this.scene.fog.color.setHex(0xdbeafe);
+      this.hemiLight.intensity = 0.56;
+      this.dirLight.intensity = 1.65;
+      this.dirLight.color.setHex(0xffe8b3);
+      this.dirLight.position.set(0, 14, -44);
+      if (this.sunGroup) this.sunGroup.visible = true;
+    } else if (this.sunMode === 'side') {
+      // 側光模式：西側斜射陽光拉長地面機影
+      this.skyMat.map = this.daySkyTex;
+      this.scene.background.setHex(0x7eb6df);
+      this.scene.fog.color.setHex(0x9bc5e4);
+      this.hemiLight.intensity = 0.78;
+      this.dirLight.intensity = 1.42;
+      this.dirLight.color.setHex(0xfff3d1);
+      this.dirLight.position.set(-32, 18, -6);
+      if (this.sunGroup) this.sunGroup.visible = false;
+    } else {
+      this.skyMat.map = this.daySkyTex;
+      this.scene.background.setHex(0x7eb6df);
+      this.scene.fog.color.setHex(0x9bc5e4);
+      this.hemiLight.intensity = 0.85;
+      this.dirLight.intensity = 1.35;
+      this.dirLight.color.setHex(0xfffbeb);
+      this.dirLight.position.set(16, 34, 18);
+      if (this.sunGroup) this.sunGroup.visible = false;
+    }
     this.skyMat.needsUpdate = true;
-    this.scene.background.setHex(isNight ? 0x0b162c : 0x7eb6df);
-    this.scene.fog.color.setHex(isNight ? 0x152847 : 0x9bc5e4);
-    this.hemiLight.intensity = isNight ? 0.36 : 0.85;
-    this.dirLight.intensity = isNight ? 0.42 : 1.35;
-    this.dirLight.color.setHex(isNight ? 0x93c5fd : 0xfffbeb);
     if (this.clouds) {
       this.clouds.forEach((cl) => { cl.visible = !isNight; });
     }
+  }
+
+  setLightingTheme(theme = 'day') {
+    this.currentTheme = theme;
+    this.applyLightingState();
+  }
+
+  setSunDirection(mode = 'normal') {
+    this.sunMode = mode;
+    this.applyLightingState();
   }
 
   buildEnvironmentSurroundings() {
@@ -430,12 +504,30 @@ class CAAFieldScene {
       ctx.stroke();
     }
 
-    // 2. 科目三：矩形航線 / 五邊飛行輔助標線（青藍色虛線航道）
+    // 2. 五邊飛行標線（南側第 1、5 邊精確對齊 P3 ↔ P7 延伸白線 z = -3.0m）
     ctx.save();
+    ctx.strokeStyle = 'rgba(255, 255, 255, 0.42)';
+    ctx.lineWidth = m2px(0.09);
+    ctx.beginPath();
+    ctx.moveTo(px(-10.5), pz(-3.0));
+    ctx.lineTo(px(10.5), pz(-3.0));
+    ctx.stroke();
+
     ctx.strokeStyle = 'rgba(56, 189, 248, 0.32)';
     ctx.lineWidth = m2px(0.08);
     ctx.setLineDash([m2px(0.5), m2px(0.4)]);
-    ctx.strokeRect(px(-8), pz(-16), m2px(16), m2px(12));
+    ctx.strokeRect(px(-8), pz(-16), m2px(16), m2px(13));
+    ctx.restore();
+
+    // 考生後方安全禁飛紅線 (z = +2.2m，飛越此線判定重大違失淘汰)
+    ctx.save();
+    ctx.strokeStyle = 'rgba(255, 69, 58, 0.62)';
+    ctx.lineWidth = m2px(0.10);
+    ctx.setLineDash([m2px(0.6), m2px(0.35)]);
+    ctx.beginPath();
+    ctx.moveTo(px(-14), pz(2.2));
+    ctx.lineTo(px(14), pz(2.2));
+    ctx.stroke();
     ctx.restore();
 
     // 3. 8 字雙圓環狀跑道填色帶與粉紅/白色邊界線
@@ -838,7 +930,10 @@ class CAAFieldScene {
   }
 
   setCourseVisuals(courseId, activeStage = 1, levelId = 'pro') {
-    this.rectGroup.visible = (courseId === 'course3') || (courseId === 'full_exam' && activeStage === 3);
+    this.rectGroup.visible =
+      (courseId === 'course3') ||
+      (courseId === 'course_emerg') ||
+      (courseId === 'full_exam' && (activeStage === 4 || activeStage === 5));
     this.g1Group.visible = (courseId === 'g1_exam') || (levelId === 'g1' && courseId === 'free');
     this.g2Group.visible = (courseId === 'g2_exam') || (levelId === 'g2' && courseId === 'free');
     this.g3Group.visible = (courseId === 'g3_exam') || (levelId === 'g3' && courseId === 'free');
@@ -1241,12 +1336,17 @@ class CAAFieldScene {
   }
 
   /**
-   * 即時 3D 飛行軌跡線（合格區段綠色，偏離或高度違規區段紅色）
+   * 即時與重播 3D 飛行軌跡線（支援「偏移誤差 / 飛行速度 / 轉頭平順度」三模式漸層著色）
    */
   buildTrajectoryLine() {
-    this.maxTrailPoints = 2200;
+    this.maxTrailPoints = 2600;
+    this.trailColorMode = 'offset'; // 'offset' | 'speed' | 'yaw'
     this.trailPositions = new Float32Array(this.maxTrailPoints * 3);
     this.trailColors = new Float32Array(this.maxTrailPoints * 3);
+    this.trailMetaOffset = new Float32Array(this.maxTrailPoints);
+    this.trailMetaSpeed = new Float32Array(this.maxTrailPoints);
+    this.trailMetaYaw = new Float32Array(this.maxTrailPoints);
+    this.trailMetaComp = new Uint8Array(this.maxTrailPoints);
     this.trailCount = 0;
     this.lastTrailPos = new THREE.Vector3(999, 999, 999);
 
@@ -1258,7 +1358,7 @@ class CAAFieldScene {
     const mat = new THREE.LineBasicMaterial({
       vertexColors: true,
       transparent: true,
-      opacity: 0.88
+      opacity: 0.90
     });
     this.trailLine = new THREE.Line(geo, mat);
     this.trailLine.frustumCulled = false;
@@ -1271,31 +1371,95 @@ class CAAFieldScene {
     this.trailLine.geometry.setDrawRange(0, 0);
   }
 
-  appendTrajectoryPoint(pos, isCompliant) {
+  writeTrailVertexColor(pointIdx) {
+    const cIdx = pointIdx * 3;
+    const comp = this.trailMetaComp[pointIdx] === 1;
+    const latErr = this.trailMetaOffset[pointIdx];
+    const spd = this.trailMetaSpeed[pointIdx];
+    const yawRateDeg = this.trailMetaYaw[pointIdx];
+
+    let r = 0.19, g = 0.82, b = 0.35;
+
+    if (this.trailColorMode === 'speed') {
+      // 飛行速度著色：低速藍 (#0A84FF) -> 巡航青綠 (#30D158) -> 高速橘紅 (#FF9F0A -> #FF453A)
+      const t = THREE.MathUtils.clamp(spd / 4.2, 0, 1);
+      if (t < 0.5) {
+        const u = t * 2;
+        r = THREE.MathUtils.lerp(0.04, 0.19, u);
+        g = THREE.MathUtils.lerp(0.52, 0.82, u);
+        b = THREE.MathUtils.lerp(1.00, 0.35, u);
+      } else {
+        const u = (t - 0.5) * 2;
+        r = THREE.MathUtils.lerp(0.19, 1.00, u);
+        g = THREE.MathUtils.lerp(0.82, 0.32, u);
+        b = THREE.MathUtils.lerp(0.35, 0.22, u);
+      }
+    } else if (this.trailColorMode === 'yaw') {
+      // 偏航轉頭快慢平順度著色：平穩冰藍 (#64D2FF) -> 協調轉向紫橘 -> 急轉紅 (#FF453A)
+      const t = THREE.MathUtils.clamp(yawRateDeg / 80.0, 0, 1);
+      if (t < 0.5) {
+        const u = t * 2;
+        r = THREE.MathUtils.lerp(0.39, 0.75, u);
+        g = THREE.MathUtils.lerp(0.82, 0.35, u);
+        b = THREE.MathUtils.lerp(1.00, 0.95, u);
+      } else {
+        const u = (t - 0.5) * 2;
+        r = THREE.MathUtils.lerp(0.75, 1.00, u);
+        g = THREE.MathUtils.lerp(0.35, 0.27, u);
+        b = THREE.MathUtils.lerp(0.95, 0.23, u);
+      }
+    } else {
+      // 預設偏移誤差著色：精準綠 (#30D158) -> 擦邊橘黃 (#FF9F0A) -> 違規紅 (#FF453A)
+      if (!comp) {
+        r = 1.00; g = 0.27; b = 0.23;
+      } else {
+        const t = THREE.MathUtils.clamp((latErr - 0.4) / 1.4, 0, 1);
+        r = THREE.MathUtils.lerp(0.19, 1.00, t);
+        g = THREE.MathUtils.lerp(0.82, 0.62, t);
+        b = THREE.MathUtils.lerp(0.35, 0.04, t);
+      }
+    }
+
+    this.trailColors[cIdx] = r;
+    this.trailColors[cIdx + 1] = g;
+    this.trailColors[cIdx + 2] = b;
+  }
+
+  setTrajectoryColorMode(mode) {
+    if (!['offset', 'speed', 'yaw'].includes(mode)) return;
+    this.trailColorMode = mode;
+    for (let i = 0; i < this.trailCount; i++) {
+      this.writeTrailVertexColor(i);
+    }
+    this.trailLine.geometry.attributes.color.needsUpdate = true;
+  }
+
+  appendTrajectoryPoint(pos, isCompliant, metrics = null) {
     if (pos.y < 0.08) return;
-    if (pos.distanceToSquared(this.lastTrailPos) < 0.025) return; // 每 ~16cm 紀錄一點
+    if (pos.distanceToSquared(this.lastTrailPos) < 0.025) return;
 
     if (this.trailCount >= this.maxTrailPoints) {
-      // 環形前移保留最新軌跡
       this.trailPositions.copyWithin(0, 3);
       this.trailColors.copyWithin(0, 3);
+      this.trailMetaOffset.copyWithin(0, 1);
+      this.trailMetaSpeed.copyWithin(0, 1);
+      this.trailMetaYaw.copyWithin(0, 1);
+      this.trailMetaComp.copyWithin(0, 1);
       this.trailCount = this.maxTrailPoints - 1;
     }
 
-    const idx = this.trailCount * 3;
+    const pIdx = this.trailCount;
+    const idx = pIdx * 3;
     this.trailPositions[idx] = pos.x;
     this.trailPositions[idx + 1] = pos.y + 0.12;
     this.trailPositions[idx + 2] = pos.z;
 
-    if (isCompliant) {
-      this.trailColors[idx] = 0.06;
-      this.trailColors[idx + 1] = 0.78;
-      this.trailColors[idx + 2] = 0.52;
-    } else {
-      this.trailColors[idx] = 0.96;
-      this.trailColors[idx + 1] = 0.25;
-      this.trailColors[idx + 2] = 0.37;
-    }
+    this.trailMetaComp[pIdx] = isCompliant ? 1 : 0;
+    this.trailMetaOffset[pIdx] = metrics ? (metrics.latErr || 0) : (isCompliant ? 0.2 : 2.2);
+    this.trailMetaSpeed[pIdx] = metrics ? (metrics.speed || 0) : 0;
+    this.trailMetaYaw[pIdx] = metrics ? Math.abs(metrics.yawRateDeg || 0) : 0;
+
+    this.writeTrailVertexColor(pIdx);
 
     this.trailCount++;
     this.lastTrailPos.copy(pos);
