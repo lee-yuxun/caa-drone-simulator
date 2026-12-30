@@ -308,6 +308,7 @@ class CAAFieldScene {
     // 城南校區是開放草地與道路，不是封閉公園；側側欄杆僅作外圍參照。
     addFenceSpan(-25.5, -28, -25.5, 9, 12);
     addFenceSpan(25.5, -28, 25.5, 9, 12);
+    this.fiveEdgeFenceGroup = fenceGroup;
     this.scene.add(fenceGroup);
 
     // 5. 精緻自然景觀樹種模型（台灣樟樹/榕樹分枝圓潤闊葉樹 & 多層景觀松柏 + 修剪灌木叢）
@@ -484,6 +485,7 @@ class CAAFieldScene {
       const m=new THREE.Mesh(new THREE.BoxGeometry(w,h,d),material);m.position.set(x,y,z);m.receiveShadow=true;group.add(m);return m;
     };
     // 公開照片中的白灰色弧形棚架以原創 3D 幾何概略表現，並不宣稱精確方位或尺寸。
+    const shelterStart = group.children.length;
     const shelterX=-25.7,shelterZ=-12.5,shelterWidth=4.8,shelterLength=12.5;
     const archShape=new THREE.Shape();archShape.moveTo(-shelterWidth/2,0);
     archShape.quadraticCurveTo(0,2.3,shelterWidth/2,0);
@@ -491,6 +493,7 @@ class CAAFieldScene {
     const canopy=new THREE.Mesh(new THREE.ExtrudeGeometry(archShape,{depth:shelterLength,bevelEnabled:false,curveSegments:20}),concrete);
     canopy.position.set(shelterX,2.5,shelterZ-shelterLength/2);canopy.castShadow=true;group.add(canopy);
     for(const dx of [-2.1,2.1])for(const dz of [-5.8,0,5.8])box(0.10,2.5,0.10,shelterX+dx,1.25,shelterZ+dz,gray);
+    this.fiveEdgeShelterObjects=group.children.slice(shelterStart).map(mesh=>({mesh,x:mesh.position.x}));
     // 遠端低層建物與獨立電桿：出現在公開照片的平原地景中，提供穩定背景而非飛行障礙。
     const buildings=[[-31,-65,9,3.4,6],[-11,-89,12,6.5,8],[14,-72,8,4.7,6],[33,-74,9,8.2,7],[48,-62,12,3.2,7]];
     for(const [x,z,w,h,d] of buildings){
@@ -834,12 +837,13 @@ class CAAFieldScene {
 
     Object.values(this.cfg.RECT_POINTS).forEach((rp) => {
       const g = new THREE.Group();
-      const ring = new THREE.Mesh(new THREE.RingGeometry(0.25, 0.38, 24), markerMat.clone());
+      const ring = new THREE.Mesh(new THREE.RingGeometry(rp.id==='H'?1.04:0.75, rp.id==='H'?1.15:1.05, 32), markerMat.clone());
       ring.rotation.x = -Math.PI / 2;
       ring.position.y = 0.012;
 
-      const label = this.createTextBillboard(rp.id, '#7dd3fc', 'rgba(15, 23, 42, 0.82)', 0.76, 0.36);
-      label.position.y = 0.65;
+      const isHome = rp.id === 'H';
+      const label = this.createTextBillboard(isHome?'HOME':rp.id+' · 20m', '#7dd3fc', 'rgba(15, 23, 42, 0.82)', isHome?1.2:3.1, isHome?0.5:0.85);
+      label.position.y = isHome?0.65:2.0;
 
       g.add(ring, label);
       g.position.set(rp.x, 0, rp.z);
@@ -997,6 +1001,23 @@ class CAAFieldScene {
     const refs = window.CAAPilotView.fiveEdgeReferences(this.cfg.RECT_POINTS);
     this.fiveEdgeReferenceGroup = new THREE.Group();
     this.fiveEdgeReferenceGroup.name = 'five-edge-distance-reference';
+    const route = ['M0','R1','R2','R3','R4','M0'].map(id=>this.cfg.RECT_POINTS[id]);
+    // Independent ground and altitude guides; no collision geometry is added.
+    const groundGeo = new THREE.BufferGeometry().setFromPoints(route.map(p=>new THREE.Vector3(p.x,0.04,p.z)));
+    const ground = new THREE.Line(groundGeo,new THREE.LineDashedMaterial({color:0xffd54a,dashSize:1.6,gapSize:0.8,transparent:true,opacity:0.9}));
+    ground.computeLineDistances(); ground.name='five-edge-ground-route';
+    this.fiveEdgeReferenceGroup.add(ground);
+    const routeGeo=new THREE.BufferGeometry().setFromPoints(route.map(p=>new THREE.Vector3(p.x,p.y,p.z)));
+    const airborne=new THREE.Line(routeGeo,new THREE.LineDashedMaterial({color:0x0e7490,dashSize:2,gapSize:1.5,transparent:true,opacity:0.74}));
+    airborne.computeLineDistances();airborne.name='five-edge-air-route';
+    this.fiveEdgeReferenceGroup.add(airborne);
+    for (const p of route.slice(1,5)) {
+      const column=new THREE.Line(new THREE.BufferGeometry().setFromPoints([new THREE.Vector3(p.x,0,p.z),new THREE.Vector3(p.x,p.y,p.z)]),
+        new THREE.LineDashedMaterial({color:0x7dd3fc,dashSize:1,gapSize:1.3,transparent:true,opacity:0.4}));
+      column.computeLineDistances();this.fiveEdgeReferenceGroup.add(column);
+      const gateLabel=this.createTextBillboard(p.id+' 20m','#bae6fd','rgba(15,23,42,0.72)',3.2,0.8);
+      gateLabel.position.set(p.x,p.y+1.15,p.z);this.fiveEdgeReferenceGroup.add(gateLabel);
+    }
     const poleOrange = new THREE.MeshStandardMaterial({color:0xf97316,roughness:0.7});
     const poleWhite = new THREE.MeshStandardMaterial({color:0xf8fafc,roughness:0.65});
     const baseMaterial = new THREE.MeshStandardMaterial({color:0x334155,roughness:0.9});
@@ -1035,9 +1056,19 @@ class CAAFieldScene {
   }
 
   setCourseVisuals(courseId, activeStage = 1, levelId = 'pro') {
-    // 只在五邊飛行與全流程第 4 科可見，不影響其他科目。
-    this.fiveEdgeReferenceGroup.visible = courseId === 'course3' ||
-      (courseId === 'full_exam' && activeStage === 4);
+    // 五邊與同航線的緊急返航才顯示 80×20m 輔助標線。
+    this.fiveEdgeReferenceGroup.visible = courseId === 'course3' || courseId === 'course_emerg' ||
+      (courseId === 'full_exam' && (activeStage === 4 || activeStage === 5));
+    const wide = this.fiveEdgeReferenceGroup.visible;
+    // 寬航線需要開闊視野：監評帳篷移至飛手後方，外圍欄杆與棚架退出航線。
+    // 切回小場地即恢復原場景位置。
+    if (this.examinerGroup) this.examinerGroup.position.z = wide ? 3.2 : 0;
+    if (this.fiveEdgeFenceGroup) for (const mesh of this.fiveEdgeFenceGroup.children) {
+      const base = mesh.userData.baseX ?? (mesh.userData.baseX=mesh.position.x);
+      mesh.position.x = base + (wide ? Math.sign(base)*22 : 0);
+    }
+    for(const {mesh,x} of this.fiveEdgeShelterObjects || []) mesh.position.x=x+(wide?-23:0);
+    for(const cloud of this.clouds || []) { const y=cloud.userData.baseY ?? (cloud.userData.baseY=cloud.position.y); cloud.position.y=y+(wide?55:0); }
     this.rectGroup.visible =
       (courseId === 'course3') ||
       (courseId === 'course_emerg') ||
@@ -1128,6 +1159,7 @@ class CAAFieldScene {
    */
   buildPilotAndExaminerZone() {
     const group = new THREE.Group();
+    this.examinerGroup = group;
 
     // 監評桌與遮陽標誌桿（位於右側 +2.6m，不遮擋考生目視鏡頭）
     const tableMat = new THREE.MeshStandardMaterial({ color: 0x334155, roughness: 0.7 });

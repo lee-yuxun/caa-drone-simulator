@@ -170,9 +170,20 @@ class HudRenderer {
 
     ctx.clearRect(0, 0, w, h);
 
-    const scale = 4.6;
+    const wideRoute = courseId === 'course3' || courseId === 'course_emerg' ||
+      (courseId === 'full_exam' && examStatus && examStatus.currentStage >= 4);
+    const scale = wideRoute ? 1.55 : 4.6;
     const mapX = (wx) => w / 2 + wx * scale;
-    const mapZ = (wz) => 116 + wz * scale;
+    const mapZ = (wz) => (wideRoute ? 110 : 116) + wz * scale;
+    if (wideRoute) {
+      const R=this.fieldCfg.RECT_POINTS;
+      const route=[R.M0,R.R1,R.R2,R.R3,R.R4,R.M0];
+      ctx.strokeStyle='rgba(255,213,74,0.9)';ctx.lineWidth=1.5;
+      ctx.beginPath();route.forEach((p,i)=>i?ctx.lineTo(mapX(p.x),mapZ(p.z)):ctx.moveTo(mapX(p.x),mapZ(p.z)));ctx.stroke();
+      ctx.font='10px sans-serif';ctx.textAlign='center';ctx.fillStyle='#fff';
+      for(const p of route.slice(1,5))ctx.fillText(p.id,mapX(p.x),mapZ(p.z)-5);
+      ctx.font='10px sans-serif';ctx.fillText('80 × 20m · 20m',w/2,35);
+    }
 
     // 8 字雙圓細線
     const L = this.fieldCfg.LEFT_CENTER;

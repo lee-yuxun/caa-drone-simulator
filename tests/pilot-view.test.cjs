@@ -17,9 +17,9 @@ test('eye height and fixed focal length depend only on viewport aspect',()=>{
 });
 test('five sides preserve configured coordinates and use true metre ticks',()=>{
  const {posts,ticks,segments}=view.fiveEdgeReferences(points);
- assert.deepEqual(segments.map(s=>s.length),[8,13,16,13,8]);
+ assert.deepEqual(segments.map(s=>s.length),[40,20,80,20,40]);
  assert.equal(posts.length,4);
- assert.ok(posts.every(p=>Math.abs(p.x)>8&&p.height===1.5&&(p.z===-3||p.z===-16)));
+ assert.ok(posts.every(p=>Math.abs(p.x)>40&&p.height===1.5&&(p.z===0||p.z===-20)));
  assert.ok(ticks.every(t=>t.d%2===0&&Math.abs(Math.hypot(t.nx,t.nz)-1)<1e-8));
  assert.ok(ticks.some(t=>t.d===14));
  assert.equal(segments[0].a,points.M0);

@@ -150,8 +150,28 @@ class CAAExamSystem {
     this.refreshStepStatus();
   }
 
-  getStepAltBounds(step) {
+  getStepAltBounds(step, pos = null) {
+    if (step && step.fiveEdgeLeg) {
+      const c = step.corridor;
+      const slope = step.fiveEdgeLeg === 1 || step.fiveEdgeLeg === 5;
+      let target = step.alt;
+      if (slope && pos) {
+        const dx = c.bx - c.ax, dz = c.bz - c.az;
+        const t = THREE.MathUtils.clamp(((pos.x-c.ax)*dx + (pos.z-c.az)*dz)/(dx*dx+dz*dz),0,1);
+        target = step.fromAlt + (step.alt-step.fromAlt)*t;
+      }
+      if (!pos && step.fiveEdgeLeg === 5) {
+        return {target:1.5,idealMin:1,idealMax:2,violMin:1,violMax:2};
+      }
+      // 15–25m 為模擬器訓練容許區；爬升/下滑以沿航段的動態目標評估。
+      return {target, idealMin:Math.max(0.5,target-2), idealMax:target+2,
+        violMin:Math.max(0.5,target-5), violMax:target+5};
+    }
+    if (step && step.fiveEdgeHover) {
+      return {target:1.5,idealMin:1,idealMax:2,violMin:1,violMax:2};
+    }
     const target = (step && step.alt > 0.5) ? step.alt : 1.5;
+    if (target >= 19) return {target:20,idealMin:18,idealMax:22,violMin:15,violMax:25};
     if (target >= 9.5) {
       return { target: 10.0, idealMin: 8.6, idealMax: 11.4, violMin: 7.2, violMax: 13.2 };
     }
@@ -395,47 +415,30 @@ class CAAExamSystem {
       ];
     }
 
-    // --- 基本級必考：緊急處置程序（五邊突發緊急返航迫降） ---
+    // 緊急返航沿同一個 20m 五邊航線開始；保留原緊急落地判定。
     if (subjectKey === 'course_emerg') {
+      const start = this.buildFiveEdgeSteps(stageNum, isPartOfFullExam).slice(0,3);
+      const mid = {x:R.R1.x,z:(R.R1.z+R.R2.z)/2,y:20};
       return [
+        ...start,
         {
-          type: 'takeoff', stage: stageNum,
-          title: isPartOfFullExam ? '第五科起飛：五邊航線與緊急處置' : '起飛至 1 ~ 2 公尺進入五邊航線',
-          desc: '爬升至 1.0~2.0m 準備進入五邊飛行（途中將隨機觸發緊急狀況）',
-          x: H.x, z: H.z, alt: 1.5, phase: 'takeoff'
+          type: 'emerg_trigger', stage: stageNum, fiveEdgeLeg:2, fromAlt:20, legHeading:0,
+          title:'第二邊：20m 巡航，等待監評指令',
+          desc:'機頭朝北，保持約 20m 高度；監評將下達緊急返航',
+          x:mid.x,z:mid.z,alt:mid.y,radius:2.5,
+          corridor:{mode:'seg',ax:R.R1.x,az:R.R1.z,bx:R.R2.x,bz:R.R2.z},phase:'cruise'
         },
         {
-          type: 'waypoint', stage: stageNum,
-          title: '五邊進場：H → M0 (0, -3)',
-          desc: '前飛進入 P3↔P7 延伸線中心點 M0',
-          x: R.M0.x, z: R.M0.z, alt: 1.5, radius: 1.4,
-          corridor: { mode: 'seg', ax: 0, az: 0, bx: R.M0.x, bz: R.M0.z }, phase: 'cruise'
+          type:'emerg_react',stage:stageNum,
+          title:'突發狀況：緊急返航！',
+          desc:'口誦 3、2、1、Go，立即減速停住並確認高度位置',
+          x:mid.x,z:mid.z,alt:20,reactLimit:3.5,phase:'cruise'
         },
         {
-          type: 'waypoint', stage: stageNum,
-          title: '五邊第一邊：M0 → R1 (+8, -3)',
-          desc: '沿 P3↔P7 延伸白線向右橫越飛往 R1',
-          x: R.R1.x, z: R.R1.z, alt: 1.5, radius: 1.45,
-          corridor: { mode: 'seg', ax: R.M0.x, az: R.M0.z, bx: R.R1.x, bz: R.R1.z }, phase: 'cruise'
-        },
-        {
-          type: 'emerg_trigger', stage: stageNum,
-          title: '五邊第二邊巡航：R1 → R2',
-          desc: '沿東側航道穩定北上巡航',
-          x: 8.0, z: -10.5, alt: 1.5, radius: 2.0,
-          corridor: { mode: 'seg', ax: R.R1.x, az: R.R1.z, bx: R.R2.x, bz: R.R2.z }, phase: 'cruise'
-        },
-        {
-          type: 'emerg_react', stage: stageNum,
-          title: '突發狀況：緊急返航！（3 秒內減速穩住機身）',
-          desc: '口誦「3、2、1、Go」！立即收緩油門/推桿穩住姿態確認高度位置',
-          x: 8.0, z: -10.5, alt: 1.5, reactLimit: 3.5, phase: 'cruise'
-        },
-        {
-          type: 'emerg_land', stage: stageNum,
-          title: '緊急迫降：降落於 8 字內圈或 H 起降點',
-          desc: '自主判斷高度與安全路線，直接迫降於 8 字左/右內圈（半徑 3m）或 H 圈內！',
-          x: 5.0, z: -8.0, alt: 0.0, phase: 'landing'
+          type:'emerg_land',stage:stageNum,
+          title:'緊急返航：選擇安全落點',
+          desc:'自主判斷高度和進場方向，平緩下滑至 8 字內圈或原 H 圈內',
+          x:5,z:-8,alt:0,phase:'landing'
         }
       ];
     }
@@ -566,64 +569,30 @@ class CAAExamSystem {
       ];
     }
 
-    // --- 基本級科目三：高度保持五邊飛行（第 1、5 邊對齊 P3↔P7 延伸線 z = -3.0m） ---
+    return this.buildFiveEdgeSteps(stageNum, isPartOfFullExam);
+  }
+
+  buildFiveEdgeSteps(stageNum, isPartOfFullExam = false) {
+    const R=this.fieldCfg.RECT_POINTS;
+    const route=[R.M0,R.R1,R.R2,R.R3,R.R4,R.M0];
+    const names=['第一邊：向右斜升','第二邊：向遠端等高飛行','第三邊：橫越遠端','第四邊：向近端等高飛行','第五邊：由左側斜降回 H'];
+    const details=['從 H 朝右平順斜升，在 R1 達約 20m','轉向北方，保持約 20m','轉向西方，保持約 20m','轉向南方，保持約 20m','轉向東方，沿 H 基線平穩斜降至 H 上方 1～2m'];
+    const headings=[90,0,270,180,90];
     return [
-      {
-        type: 'takeoff', stage: stageNum,
-        title: isPartOfFullExam ? '第四科起飛：高度保持五邊飛行' : '自 H 點起飛至 1 ~ 2 公尺',
-        desc: '爬升至 1.0~2.0m 高度，前飛進入 P3↔P7 延伸線 M0',
-        x: H.x, z: H.z, alt: 1.5, phase: 'takeoff'
-      },
-      {
-        type: 'waypoint', stage: stageNum,
-        title: '進場邊：H → M0 (0, -3)',
-        desc: '前飛抵達 P3↔P7 延伸白線中點 M0',
-        x: R.M0.x, z: R.M0.z, alt: 1.5, radius: 1.4,
-        corridor: { mode: 'seg', ax: 0, az: 0, bx: R.M0.x, bz: R.M0.z }, phase: 'cruise'
-      },
-      {
-        type: 'waypoint', stage: stageNum, legHeading: 90,
-        title: '第一邊（通過延伸白線）：M0 → R1 (+8, -3)',
-        desc: '機頭朝飛行方向（090° 東），沿 P3↔P7 白線穩定飛往 R1',
-        x: R.R1.x, z: R.R1.z, alt: 1.5, radius: 1.45,
-        corridor: { mode: 'seg', ax: R.M0.x, az: R.M0.z, bx: R.R1.x, bz: R.R1.z }, phase: 'cruise'
-      },
-      {
-        type: 'waypoint', stage: stageNum, legHeading: 0,
-        title: '第二邊：R1 → R2 (+8, -16)',
-        desc: '機頭轉北（000°），保持等高等速北上飛往 R2',
-        x: R.R2.x, z: R.R2.z, alt: 1.5, radius: 1.45,
-        corridor: { mode: 'seg', ax: R.R1.x, az: R.R1.z, bx: R.R2.x, bz: R.R2.z }, phase: 'cruise'
-      },
-      {
-        type: 'waypoint', stage: stageNum, legHeading: 270,
-        title: '第三邊：R2 → R3 (-8, -16)',
-        desc: '機頭轉西（270°），沿遠端航道等高飛往西北角點 R3',
-        x: R.R3.x, z: R.R3.z, alt: 1.5, radius: 1.55,
-        corridor: { mode: 'seg', ax: R.R2.x, az: R.R2.z, bx: R.R3.x, bz: R.R3.z }, phase: 'cruise'
-      },
-      {
-        type: 'waypoint', stage: stageNum, legHeading: 180,
-        title: '第四邊：R3 → R4 (-8, -3)',
-        desc: '機頭轉南（180°），沿西側基線飛返西南角點 R4',
-        x: R.R4.x, z: R.R4.z, alt: 1.5, radius: 1.45,
-        corridor: { mode: 'seg', ax: R.R3.x, az: R.R3.z, bx: R.R4.x, bz: R.R4.z }, phase: 'cruise'
-      },
-      {
-        type: 'waypoint', stage: stageNum, legHeading: 90,
-        title: '第五邊（通過延伸白線）：R4 → M0 (0, -3)',
-        desc: '機頭轉東（090°），沿 P3↔P7 延伸白線飛返 M0',
-        x: R.M0.x, z: R.M0.z, alt: 1.5, radius: 1.4,
-        corridor: { mode: 'seg', ax: R.R4.x, az: R.R4.z, bx: R.M0.x, bz: R.M0.z }, phase: 'cruise'
-      },
-      {
-        type: 'hover', stage: stageNum,
-        title: '五邊返場停懸：H 點上方停滿 2 秒',
-        desc: '返回 H 點正上方機頭朝北停懸穩定後準備落地',
-        x: H.x, z: H.z, alt: 1.5, heading: 0, headingTol: lv.headingToleranceDeg + 8, duration: 2.0,
-        corridor: { mode: 'seg', ax: R.M0.x, az: R.M0.z, bx: 0, bz: 0 }, phase: 'cruise'
-      },
-      makeLandingStep('五邊飛行')
+      {type:'takeoff',stage:stageNum,title:isPartOfFullExam?'五邊科目：H 點起飛':'Home H 點起飛',
+        desc:'機頭朝外，先升至 1～2m',x:R.M0.x,z:R.M0.z,alt:1.5,phase:'takeoff'},
+      {type:'hover',stage:stageNum,fiveEdgeHover:true,title:'H 點朝外停懸 5 秒',
+        desc:'保持 H 上方 1～2m，穩定 5 秒後向右斜升',x:R.M0.x,z:R.M0.z,alt:1.5,heading:0,duration:5,phase:'cruise'},
+      ...route.slice(1).map((p,i)=>{
+        const from=route[i];
+        return {type:'waypoint',stage:stageNum,fiveEdgeLeg:i+1,fromAlt:from.y,legHeading:headings[i],
+          title:names[i]+' · '+from.id+' → '+p.id,
+          desc:details[i],x:p.x,z:p.z,alt:p.y,radius:i===4?1.4:2.2,
+          corridor:{mode:'seg',ax:from.x,az:from.z,bx:p.x,bz:p.z},phase:'cruise'};
+      }),
+      {type:'hover',stage:stageNum,fiveEdgeHover:true,fiveEdgeFinish:true,title:'回 Home 上方停懸',
+        desc:'機頭朝外，保持 1～2m、停穩 5 秒，口誦結束；不必先落地',
+        x:R.M0.x,z:R.M0.z,alt:1.5,heading:0,duration:5,phase:'cruise'}
     ];
   }
 
@@ -854,7 +823,7 @@ class CAAExamSystem {
       return this.status;
     }
 
-    const bounds = this.getStepAltBounds(step);
+    const bounds = this.getStepAltBounds(step, physics.pos);
     this.status.altBandMin = bounds.violMin;
     this.status.altBandMax = bounds.violMax;
     this.status.isSpraying = Boolean(step.spraying);
@@ -879,7 +848,9 @@ class CAAExamSystem {
 
     // 側面懸停進退與五邊直航：機頭偏差超過 60° 持續 1 秒判定失敗
     const reqFixedHdg = step.fixedHeading !== undefined ? step.fixedHeading : step.legHeading;
-    if (step.phase === 'cruise' && reqFixedHdg !== undefined && physics.getGroundSpeed() > 0.35) {
+    const turningAtFiveEdgeCorner = step.fiveEdgeLeg && step.corridor &&
+      Math.hypot(physics.pos.x-step.corridor.ax,physics.pos.z-step.corridor.az) <= 3;
+    if (step.phase === 'cruise' && reqFixedHdg !== undefined && physics.getGroundSpeed() > 0.35 && !turningAtFiveEdgeCorner) {
       const devDeg = CAAExamSystem.angleDiffDeg(physics.getHeadingDeg(), reqFixedHdg);
       if (devDeg > this.examCfg.SIDE_MAX_HEADING_DEV_DEG) {
         this.headingDevTimer += dt;
@@ -999,6 +970,10 @@ class CAAExamSystem {
             this.payloadDropped = true;
             this.status.payloadDropped = true;
           }
+          if (step.fiveEdgeFinish) {
+            if (this.stageStats[step.stage]) this.stageStats[step.stage].done = true;
+            this.triggerCallout('口誦宣告：結束！',2.5);
+          }
           this.advanceStep();
           return this.status;
         }
@@ -1011,7 +986,8 @@ class CAAExamSystem {
       this.status.hoverRemainSec = Math.max(0, step.duration - this.hoverTimer);
     } else if (step.type === 'waypoint') {
       const dist = Math.hypot(physics.pos.x - step.x, physics.pos.z - step.z);
-      const altOk = physics.pos.y >= bounds.violMin && physics.pos.y <= bounds.violMax;
+      const endBounds = step.fiveEdgeLeg ? this.getStepAltBounds(step) : bounds;
+      const altOk = physics.pos.y >= endBounds.violMin && physics.pos.y <= endBounds.violMax;
       let headingOk = true;
       if (step.corridor && step.corridor.mode === 'circle') {
         headingOk = this.computeTangentHeadingError(physics, step.corridor) <= lv.fig8HeadingToleranceDeg + 18;
@@ -1019,12 +995,13 @@ class CAAExamSystem {
         headingOk = this.computeTangentHeadingError(physics, step.corridor) <= 46;
       }
 
+      if (step.fiveEdgeLeg) headingOk = CAAExamSystem.angleDiffDeg(physics.getHeadingDeg(), step.legHeading) <= 60;
       if (dist <= step.radius && altOk && headingOk) {
         this.advanceStep();
       }
     } else if (step.type === 'emerg_trigger') {
       const dist = Math.hypot(physics.pos.x - step.x, physics.pos.z - step.z);
-      if (dist <= step.radius) {
+      if (dist <= step.radius && physics.pos.y >= bounds.violMin && physics.pos.y <= bounds.violMax) {
         if (this.audio) this.audio.playWarning();
         this.triggerCallout('監評指令：緊急返航！口誦 3 · 2 · 1 · Go！', 3.5);
         this.advanceStep();
@@ -1122,7 +1099,8 @@ class CAAExamSystem {
 
     if (this.stepIndex >= this.steps.length) {
       const lv = this.getLevelCfg();
-      this.finishExam(!this.disqualified && this.score >= lv.passScore, '已完成全數測驗課目！');
+      const passed = !this.disqualified && !this.segmentGrades.some(g=>g.grade==='失格') && this.score >= lv.passScore;
+      this.finishExam(passed, passed ? '已完成全數測驗課目！' : '已完成飛行，但部分區段未達模擬訓練標準。');
       return;
     }
 
