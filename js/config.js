@@ -11,7 +11,7 @@ window.CAA_CONFIG = {
     SAFETY_REAR_LINE_Z: 2.2,
 
     PILOT_POS: { x: 0, y: 0, z: 7.0 },
-    PILOT_EYE_HEIGHT: 1.6,
+    PILOT_EYE_HEIGHT: 1.7, // 本模擬器飛手固定站位視高（公尺）
     EXAMINER_POS: { x: 2.6, y: 0, z: 7.2 },
 
     P4_Z: -8.0,

@@ -13,10 +13,11 @@ class CAASimulatorApp {
     this.field = new window.CAAFieldScene(container, this.cfg);
     this.physics = new window.DronePhysics(this.cfg);
 
-    this.camera = new THREE.PerspectiveCamera(54, window.innerWidth / window.innerHeight, 0.08, 450);
+    this.camera = new THREE.PerspectiveCamera(window.CAAPilotView.fovForAspect(window.innerWidth / window.innerHeight), window.innerWidth / window.innerHeight, 0.08, 450);
     this.cameraMode = 'LOS';
     this.fpvTiltDeg = 10;
-    this.losLookTarget = new THREE.Vector3(0, 1.0, -4);
+    this.losLookTarget = new THREE.Vector3();
+    this.losGazeReady = false;
 
     // 3D 軌跡重播系統
     this.replay = new window.FlightReplaySystem(this.camera, container);
@@ -1129,6 +1130,8 @@ class CAASimulatorApp {
     }
 
     this.physics.reset();
+    this.losGazeReady = false;
+    if (this.cameraMode === 'LOS') this.updateCamera(0);
     this.field.clearTrajectory();
     this.replay.resetRecording();
     this.updateArmUi();
@@ -1227,6 +1230,8 @@ class CAASimulatorApp {
     if (this.replay.active) this.stopReplayMode();
     this.dom.resultModal.classList.remove('open');
     this.physics.reset();
+    this.losGazeReady = false;
+    if (this.cameraMode === 'LOS') this.updateCamera(0);
     this.exam.resetExamState();
     this.field.setCourseVisuals(this.exam.courseId, this.exam.currentStage, this.exam.levelId);
     this.field.clearTrajectory();
@@ -1283,13 +1288,15 @@ class CAASimulatorApp {
     }
 
     this.cameraMode = mode;
+    this.losGazeReady = false;
     const isLos = mode === 'LOS';
-    this.dom.btnCam.textContent = isLos ? '目視' : 'FPV';
+    this.dom.btnCam.textContent = isLos ? '飛手' : 'FPV';
+    this.dom.btnCam.setAttribute('aria-label',isLos?'飛手視角':'FPV 視角');
+    this.dom.btnCam.title = isLos ? '固定飛手站位 · 視高 1.7m · 視線追蹤（C 切換）' : '切換視角 (C)';
     this.dom.fpvOsd.classList.toggle('visible', !isLos && !this.replay.active);
-    if (!isLos) {
-      this.camera.fov = 78;
-      this.camera.updateProjectionMatrix();
-    }
+    this.camera.fov = isLos ? window.CAAPilotView.fovForAspect(this.camera.aspect) : 78;
+    this.camera.updateProjectionMatrix();
+    if (isLos) this.updateCamera(0);
   }
 
   setFpvTilt(deg) {
@@ -1423,18 +1430,21 @@ class CAASimulatorApp {
       const pPos = this.cfg.FIELD.PILOT_POS;
       this.camera.position.set(pPos.x, this.cfg.FIELD.PILOT_EYE_HEIGHT, pPos.z);
 
-      this._camDesiredFocus.set(
-        this.physics.pos.x * 0.92,
-        Math.max(0.45, this.physics.pos.y * 0.88 + 0.15),
-        Math.min(2.5, this.physics.pos.z)
-      );
-      this.losLookTarget.lerp(this._camDesiredFocus, Math.min(1, dt * 8.5));
-      this.camera.lookAt(this.losLookTarget);
-
-      const dist = this.camera.position.distanceTo(this.physics.pos);
-      const targetFov = THREE.MathUtils.clamp(58 - (dist - 8) * 1.0, 38, 54);
-      if (Math.abs(this.camera.fov - targetFov) > 0.05) {
-        this.camera.fov += (targetFov - this.camera.fov) * Math.min(1, dt * 5);
+      // 頭部與視線跟著無人機實際座標轉向；眼睛位置、鏡頭焦距不隨飛機移動。
+      this._camDesiredFocus.copy(this.physics.pos);
+      if (!this.losGazeReady) {
+        this.losLookTarget.copy(this._camDesiredFocus);
+        this.losGazeReady = true;
+      } else {
+        this.losLookTarget.lerp(this._camDesiredFocus, window.CAAPilotView.gazeAlpha(dt));
+      }
+      // 飛至與鏡頭完全重合時保留上個視線方向，避免奇異姿態。
+      if (this.camera.position.distanceToSquared(this.losLookTarget) > 0.0001) {
+        this.camera.lookAt(this.losLookTarget);
+      }
+      const targetFov = window.CAAPilotView.fovForAspect(this.camera.aspect);
+      if (Math.abs(this.camera.fov - targetFov) > 0.01) {
+        this.camera.fov = targetFov;
         this.camera.updateProjectionMatrix();
       }
     } else {
@@ -1542,6 +1552,9 @@ class CAASimulatorApp {
 
   onResize() {
     this.camera.aspect = window.innerWidth / window.innerHeight;
+    if (this.cameraMode === 'LOS' && !this.replay.active) {
+      this.camera.fov = window.CAAPilotView.fovForAspect(this.camera.aspect);
+    }
     this.camera.updateProjectionMatrix();
     this.field.onResize();
     this.hud.resize();

@@ -35,8 +35,10 @@ class CAAFieldScene {
 
     this.buildSkyAndLights();
     this.buildEnvironmentSurroundings();
+    this.buildCampusReferenceSurroundings();
     this.buildCourtTarmac();
     this.buildConesAndMarkers();
+    this.buildFiveEdgeReferences();
     this.buildWindsock();
     this.buildPilotAndExaminerZone();
     this.buildDroneModel();
@@ -218,13 +220,13 @@ class CAAFieldScene {
     this.scene.add(grassMesh);
 
     // 2. 遠景層疊山巒輪廓（營造台灣郊區河濱／飛行場自然景深）
-    const hillColors = [0x58816c, 0x4c7462, 0x648d7a];
+    const hillColors = [0x839e9e, 0x78969b, 0x90a9a8];
     const hills = [
-      { x: -75, z: -145, rx: 68, ry: 22, rz: 36, c: 0 },
-      { x: 10,  z: -158, rx: 85, ry: 28, rz: 42, c: 1 },
-      { x: 95,  z: -140, rx: 72, ry: 24, rz: 38, c: 2 },
-      { x: -145, z: -45, rx: 42, ry: 19, rz: 78, c: 1 },
-      { x: 148,  z: -40, rx: 44, ry: 21, rz: 82, c: 0 }
+      { x: -115, z: -204, rx: 80, ry: 9, rz: 24, c: 0 },
+      { x: -20,  z: -225, rx: 85, ry: 11, rz: 27, c: 1 },
+      { x: 95,  z: -205, rx: 72, ry: 8, rz: 24, c: 2 },
+      { x: -176, z: -70, rx: 30, ry: 13, rz: 78, c: 1 },
+      { x: 178,  z: -65, rx: 30, ry: 12, rz: 82, c: 0 }
     ];
     hills.forEach((h) => {
       const hillMat = new THREE.MeshStandardMaterial({
@@ -303,9 +305,9 @@ class CAAFieldScene {
         }
       }
     };
-    addFenceSpan(-21.2, -25.2, 21.2, -25.2, 14);
-    addFenceSpan(-21.2, -25.2, -21.2, 11.5, 12);
-    addFenceSpan(21.2, -25.2, 21.2, 11.5, 12);
+    // 城南校區是開放草地與道路，不是封閉公園；側側欄杆僅作外圍參照。
+    addFenceSpan(-25.5, -28, -25.5, 9, 12);
+    addFenceSpan(25.5, -28, 25.5, 9, 12);
     this.scene.add(fenceGroup);
 
     // 5. 精緻自然景觀樹種模型（台灣樟樹/榕樹分枝圓潤闊葉樹 & 多層景觀松柏 + 修剪灌木叢）
@@ -418,18 +420,18 @@ class CAAFieldScene {
 
     // 環場自然錯落配置喬木與灌木（避開考場視線遮擋，營造精緻飛行公園氛圍）
     const treePlacements = [
-      { x: -25.5, z: -29.0, s: 1.12, type: 'broad', v: 0 },
-      { x: -14.5, z: -32.5, s: 0.96, type: 'cypress', v: 1 },
-      { x: -4.8,  z: -34.0, s: 1.18, type: 'broad', v: 2 },
-      { x:  6.2,  z: -33.5, s: 1.05, type: 'broad', v: 1 },
-      { x: 16.5,  z: -31.8, s: 1.02, type: 'cypress', v: 2 },
-      { x: 26.8,  z: -28.5, s: 1.15, type: 'broad', v: 3 },
-      { x: -29.0, z: -17.5, s: 1.08, type: 'cypress', v: 0 },
-      { x: -31.5, z:  -4.5, s: 1.20, type: 'broad', v: 1 },
-      { x: -28.5, z:  10.5, s: 0.98, type: 'broad', v: 2 },
-      { x:  29.5, z: -16.0, s: 1.14, type: 'broad', v: 0 },
-      { x:  31.5, z:  -3.0, s: 1.04, type: 'cypress', v: 3 },
-      { x:  28.5, z:  11.0, s: 1.12, type: 'broad', v: 2 },
+      { x: -40.5, z: -62, s: 1.04, type: 'broad', v: 0 },
+      { x: -30.5, z: -78, s: 0.86, type: 'broad', v: 1 },
+      { x: -12.8, z: -85, s: 0.98, type: 'broad', v: 2 },
+      { x:  20.2, z: -81, s: 0.95, type: 'broad', v: 1 },
+      { x: 31.5,  z: -66, s: 1.02, type: 'broad', v: 2 },
+      { x: 42.8,  z: -55, s: 1.0, type: 'broad', v: 3 },
+      { x: -43, z: -16, s: 0.9, type: 'broad', v: 0 },
+      { x: -48, z: -4, s: 1.0, type: 'broad', v: 1 },
+      { x: -35, z: 16, s: 0.95, type: 'broad', v: 2 },
+      { x: 44, z: -21, s: 1.03, type: 'broad', v: 0 },
+      { x: 50, z: -3, s: 0.9, type: 'broad', v: 3 },
+      { x: 39, z: 15, s: 1.1, type: 'broad', v: 2 },
       { x: -23.5, z:  21.5, s: 1.06, type: 'cypress', v: 1 },
       { x:  24.5, z:  21.0, s: 1.10, type: 'broad', v: 3 }
     ];
@@ -454,7 +456,59 @@ class CAAFieldScene {
   }
 
   /**
-   * 繪製 1:1 民航局標準考場柏油地面與精準幾何標線 (40m x 36m 考場鋪面)
+   * 參考宜大城南校區公開空拍與現場照片的視覺地物：開闊草地、鄰接道路／跑道、
+   * 弧形遮棚與遠端低樓、電桿。位置為示意重建，非實測地圖，皆在考場外。
+   * 來源 https://niu-uav.niu.edu.tw/p/404-1060-33734.php
+   *      https://www.niu.edu.tw/p/406-1000-36028,r43.php
+   */
+  buildCampusReferenceSurroundings() {
+    const group = new THREE.Group();
+    group.name='niu-chengnan-visual-reference';
+    this.campusReferenceGroup=group;
+    const ground=(w,d,x,z,color,y=0.003)=>{
+      const m=new THREE.Mesh(new THREE.PlaneGeometry(w,d),new THREE.MeshStandardMaterial({color,roughness:0.96}));
+      m.rotation.x=-Math.PI/2;m.position.set(x,y,z);m.receiveShadow=true;group.add(m);return m;
+    };
+    // 鄰接的狹長瀝青跑道與遠端道路，各自與多旋翼水泥場隔著草帶。
+    ground(8,160,-36,-60,0x51575a);
+    ground(88,5,0,-36,0x686c6b);
+    [ -39.5,-32.5 ].forEach(x=>ground(0.12,160,x,-60,0xe0e0d2,0.009));
+    for(let z=-132;z<18;z+=7)ground(0.15,3.2,-36,z,0xe3e4d7,0.009);
+    for(let x=-42;x<42;x+=8)ground(3.5,0.12,x,-36,0xdedbd0,0.009);
+    // 低矮路緣草帶與遠方田區色塊，保持利用地面透視的距離感。
+    ground(32,30,-17,-62,0x739151,0.001);
+    ground(33,30,18,-62,0x618047,0.001);
+    const mat=c=>new THREE.MeshStandardMaterial({color:c,roughness:0.84});
+    const concrete=mat(0xd4d4cb), gray=mat(0xbcbdb9), roof=mat(0x6d7779), glass=mat(0x56727a);
+    const box=(w,h,d,x,y,z,material)=>{
+      const m=new THREE.Mesh(new THREE.BoxGeometry(w,h,d),material);m.position.set(x,y,z);m.receiveShadow=true;group.add(m);return m;
+    };
+    // 公開照片中的白灰色弧形棚架以原創 3D 幾何概略表現，並不宣稱精確方位或尺寸。
+    const shelterX=-25.7,shelterZ=-12.5,shelterWidth=4.8,shelterLength=12.5;
+    const archShape=new THREE.Shape();archShape.moveTo(-shelterWidth/2,0);
+    archShape.quadraticCurveTo(0,2.3,shelterWidth/2,0);
+    archShape.lineTo(shelterWidth/2,-0.15);archShape.quadraticCurveTo(0,2.12,-shelterWidth/2,-0.15);archShape.closePath();
+    const canopy=new THREE.Mesh(new THREE.ExtrudeGeometry(archShape,{depth:shelterLength,bevelEnabled:false,curveSegments:20}),concrete);
+    canopy.position.set(shelterX,2.5,shelterZ-shelterLength/2);canopy.castShadow=true;group.add(canopy);
+    for(const dx of [-2.1,2.1])for(const dz of [-5.8,0,5.8])box(0.10,2.5,0.10,shelterX+dx,1.25,shelterZ+dz,gray);
+    // 遠端低層建物與獨立電桿：出現在公開照片的平原地景中，提供穩定背景而非飛行障礙。
+    const buildings=[[-31,-65,9,3.4,6],[-11,-89,12,6.5,8],[14,-72,8,4.7,6],[33,-74,9,8.2,7],[48,-62,12,3.2,7]];
+    for(const [x,z,w,h,d] of buildings){
+      box(w,h,d,x,h/2,z,concrete);box(w+0.4,0.18,d+0.4,x,h+0.09,z,roof);
+      const floors=Math.max(1,Math.floor(h/2.6));
+      for(let k=0;k<floors;k++)for(let j=0;j<3;j++)box(w*0.16,0.9,0.04,x+(j-1)*w*0.27,1.7+k*2.5,z+d/2+0.03,glass);
+    }
+    const poleMat=mat(0x9b9e93);
+    for(const x of [-32,-15,4,25,40]){
+      const pole=new THREE.Mesh(new THREE.CylinderGeometry(0.09,0.13,6.7,8),poleMat);
+      pole.position.set(x,3.35,-48);group.add(pole);
+      box(0.72,0.07,0.08,x,6.4,-48,roof);
+    }
+    this.scene.add(group);
+  }
+
+  /**
+   * 模擬宜大城南公開照片的淺灰水泥鋪面；既有考科幾何仍保持 (40m x 36m)
    */
   buildCourtTarmac() {
     const worldW = 40; // X: -20m ~ +20m
@@ -472,8 +526,8 @@ class CAAFieldScene {
     const pz = (z) => (z - (centerZ - worldH / 2)) * scaleZ;
     const m2px = (m) => m * scaleX;
 
-    // 1. 柏油鋪面底色與顆粒質感
-    ctx.fillStyle = '#262c36';
+    // 1. 淺灰水泥鋪面、微小顆粒與接縫（公開考場照片參考）
+    ctx.fillStyle = '#8b8e8a';
     ctx.fillRect(0, 0, canvas.width, canvas.height);
     for (let i = 0; i < 28000; i++) {
       const rx = Math.random() * canvas.width;
@@ -482,6 +536,12 @@ class CAAFieldScene {
       ctx.fillStyle = shade;
       ctx.fillRect(rx, ry, 2, 2);
     }
+
+    // 水泥伸縮縫，讓近／遠地面有等距尺度。
+    ctx.save();ctx.strokeStyle='rgba(65,69,67,0.16)';ctx.lineWidth=m2px(0.035);
+    for(let x=-20;x<=20;x+=4){ctx.beginPath();ctx.moveTo(px(x),pz(-24));ctx.lineTo(px(x),pz(12));ctx.stroke();}
+    for(let z=-24;z<=12;z+=4){ctx.beginPath();ctx.moveTo(px(-20),pz(z));ctx.lineTo(px(20),pz(z));ctx.stroke();}
+    ctx.restore();
 
     // 考場外框安全邊線
     ctx.strokeStyle = 'rgba(255, 255, 255, 0.25)';
@@ -506,14 +566,14 @@ class CAAFieldScene {
 
     // 2. 五邊飛行標線（南側第 1、5 邊精確對齊 P3 ↔ P7 延伸白線 z = -3.0m）
     ctx.save();
-    ctx.strokeStyle = 'rgba(255, 255, 255, 0.42)';
+    ctx.strokeStyle = 'rgba(255, 255, 255, 0.9)';
     ctx.lineWidth = m2px(0.09);
     ctx.beginPath();
     ctx.moveTo(px(-10.5), pz(-3.0));
     ctx.lineTo(px(10.5), pz(-3.0));
     ctx.stroke();
 
-    ctx.strokeStyle = 'rgba(56, 189, 248, 0.32)';
+    ctx.strokeStyle = 'rgba(27, 99, 136, 0.75)';
     ctx.lineWidth = m2px(0.08);
     ctx.setLineDash([m2px(0.5), m2px(0.4)]);
     ctx.strokeRect(px(-8), pz(-16), m2px(16), m2px(13));
@@ -550,7 +610,7 @@ class CAAFieldScene {
     ctx.fill();
 
     // 挖空內圓背景色
-    ctx.fillStyle = '#262c36';
+    ctx.fillStyle = '#8b8e8a';
     [L, R].forEach((c) => {
       ctx.beginPath();
       ctx.arc(px(c.x), pz(c.z), m2px(rIn), 0, Math.PI * 2);
@@ -559,7 +619,7 @@ class CAAFieldScene {
     ctx.restore();
 
     // 粉紅色外圈與內圈邊界線（民航局考場經典粉紅/白雙色高對比標線）
-    ctx.strokeStyle = '#f472b6';
+    ctx.strokeStyle = '#d65d57';
     ctx.lineWidth = m2px(0.14);
 
     // 左外圈連續弧 + 右外圈連續弧（形成完整無重疊 8 字外框）
@@ -648,21 +708,21 @@ class CAAFieldScene {
     drawDirArrow(R.x + 3.53, R.z - 3.53, 3 * Math.PI / 4, 'rgba(255,255,255,0.75)');
     drawDirArrow(R.x + 3.53, R.z + 3.53, -3 * Math.PI / 4, 'rgba(255,255,255,0.75)');
 
-    // 4. 起降點 H（直徑 2 公尺白色圓圈，中央綠底與鮮明黃色 H 字樣）
+    // 4. 起降點 H（照片所示深色 H / 圓圈；維持既有 2m 尺寸）
     const hx = px(this.cfg.H_POS.x);
     const hz = pz(this.cfg.H_POS.z);
     const hRadPx = m2px(this.cfg.H_RADIUS); // 半徑 1.0m = 直徑 2.0m
 
     ctx.beginPath();
     ctx.arc(hx, hz, hRadPx, 0, Math.PI * 2);
-    ctx.fillStyle = '#14532d';
+    ctx.fillStyle = '#a0a19b';
     ctx.fill();
     ctx.lineWidth = m2px(0.14);
-    ctx.strokeStyle = '#ffffff';
+    ctx.strokeStyle = '#40464b';
     ctx.stroke();
 
     // H 字樣
-    ctx.fillStyle = '#facc15';
+    ctx.fillStyle = '#40464b';
     const hw = m2px(0.76);
     const hh = m2px(0.96);
     const bar = m2px(0.18);
@@ -678,7 +738,7 @@ class CAAFieldScene {
     ctx.font = `700 ${Math.round(m2px(0.52))}px -apple-system, BlinkMacSystemFont, "SF Pro Display", sans-serif`;
     ctx.textAlign = 'center';
     ctx.textBaseline = 'middle';
-    ctx.fillStyle = 'rgba(255, 255, 255, 0.82)';
+    ctx.fillStyle = 'rgba(35, 42, 46, 0.94)';
     const coneLabelOffsets = {
       P4: [0.68, 0.62],
       P1: [0, -0.78],
@@ -929,7 +989,55 @@ class CAAFieldScene {
     this.scene.add(this.g3Group);
   }
 
+  /**
+   * 五邊飛行的固定訓練參照物：四角外側 1.5m 標尺與每 2m 的地面刻度。
+   * 全部以現有導航點計算，僅視覺輔助，不加入物理碰撞／評分。
+   */
+  buildFiveEdgeReferences() {
+    const refs = window.CAAPilotView.fiveEdgeReferences(this.cfg.RECT_POINTS);
+    this.fiveEdgeReferenceGroup = new THREE.Group();
+    this.fiveEdgeReferenceGroup.name = 'five-edge-distance-reference';
+    const poleOrange = new THREE.MeshStandardMaterial({color:0xf97316,roughness:0.7});
+    const poleWhite = new THREE.MeshStandardMaterial({color:0xf8fafc,roughness:0.65});
+    const baseMaterial = new THREE.MeshStandardMaterial({color:0x334155,roughness:0.9});
+    for (const p of refs.posts) {
+      const post = new THREE.Group();
+      post.name = 'distance-post-' + p.id;
+      // 每段 0.5m，固定尺度：遠近由透視自然改變，不自動放大。
+      const base = new THREE.Mesh(new THREE.CylinderGeometry(0.16,0.21,0.06,12),baseMaterial);
+      base.position.y = 0.03;
+      post.add(base);
+      for(let i=0;i<3;i++){
+        const stripe = new THREE.Mesh(new THREE.CylinderGeometry(0.05,0.05,0.5,12),i===1?poleWhite:poleOrange);
+        stripe.position.y = 0.25+i*0.5;
+        stripe.castShadow=true;
+        post.add(stripe);
+      }
+      // 高度標尺帽顏色與白／橘段一致，保持遠端辨識。
+      const cap=new THREE.Mesh(new THREE.SphereGeometry(0.07,10,8),poleWhite);
+      cap.position.y=1.49;
+      post.add(cap);
+      post.position.set(p.x,0,p.z);
+      this.fiveEdgeReferenceGroup.add(post);
+    }
+    const tickMaterial=new THREE.MeshBasicMaterial({color:0xcbd5e1,transparent:true,opacity:0.9,side:THREE.DoubleSide});
+    for(const tick of refs.ticks){
+      // 方向指向航線外側，與考場原有標線保持小間距。
+      const length=tick.d%4===0?0.67:0.42;
+      const mark=new THREE.Mesh(new THREE.PlaneGeometry(0.065,length),tickMaterial);
+      mark.rotation.x=-Math.PI/2;
+      mark.rotation.z=Math.atan2(tick.nx,tick.nz);
+      mark.position.set(tick.x+tick.nx*(0.12+length/2),0.025,tick.z+tick.nz*(0.12+length/2));
+      this.fiveEdgeReferenceGroup.add(mark);
+    }
+    this.fiveEdgeReferenceGroup.visible=false;
+    this.scene.add(this.fiveEdgeReferenceGroup);
+  }
+
   setCourseVisuals(courseId, activeStage = 1, levelId = 'pro') {
+    // 只在五邊飛行與全流程第 4 科可見，不影響其他科目。
+    this.fiveEdgeReferenceGroup.visible = courseId === 'course3' ||
+      (courseId === 'full_exam' && activeStage === 4);
     this.rectGroup.visible =
       (courseId === 'course3') ||
       (courseId === 'course_emerg') ||
