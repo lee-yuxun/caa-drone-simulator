@@ -41,6 +41,7 @@ class CAASimulatorApp {
     // 民航局學科測驗與題庫系統
     this.written = new window.CAAWrittenExamSystem(this.audio);
 
+    this.gpsPracticeUsed = false;
     this.tempHintTimer = 0;
     this.tempHintMsg = '';
 
@@ -223,6 +224,11 @@ class CAASimulatorApp {
       windSpeedVal: document.getElementById('val-wind-speed'),
       windDirSlider: document.getElementById('slider-wind-dir'),
       windDirVal: document.getElementById('val-wind-dir'),
+      windFixed: document.getElementById('wind-fixed'),
+      windRandom: document.getElementById('wind-random'),
+      modeAtti: document.getElementById('mode-atti'),
+      modeGps: document.getElementById('mode-gps'),
+      modeHelp: document.getElementById('mode-help'),
       sunNormal: document.getElementById('sun-normal'),
       sunSide: document.getElementById('sun-side'),
       sunBacklight: document.getElementById('sun-backlight'),
@@ -491,10 +497,15 @@ class CAASimulatorApp {
 
     this.dom.windSpeedSlider.addEventListener('input', (e) => this.setWindSpeed(Number(e.target.value)));
     this.dom.windDirSlider.addEventListener('input', (e) => {
-      this.physics.windFromDeg = Number(e.target.value);
-      const shortWind = window.HudRenderer.windChineseName(this.physics.windFromDeg).split(' ')[0].replace('風', '');
-      this.dom.windDirVal.textContent = `${String(Math.round(this.physics.windFromDeg)).padStart(3, '0')}° ${shortWind}`;
+      if (!this.physics.randomWindDirection) {
+        this.physics.windFromDeg = Number(e.target.value);
+        this.updateWindDirectionUi();
+      }
     });
+    this.dom.windFixed.addEventListener('click', () => this.setRandomWindDirection(false));
+    this.dom.windRandom.addEventListener('click', () => this.setRandomWindDirection(true));
+    this.dom.modeAtti.addEventListener('click', () => this.setFlightMode('ATTI'));
+    this.dom.modeGps.addEventListener('click', () => this.setFlightMode('GPS'));
 
     // 日照方向切換（順光 / 側光 / 逆光）
     this.dom.sunNormal.addEventListener('click', () => this.setSunMode('normal'));
@@ -1056,11 +1067,31 @@ class CAASimulatorApp {
     if (!skipSave) this.saveUserPrefs();
   }
 
+  setRandomWindDirection(enabled) {
+    this.physics.setRandomWindDirection(enabled);
+    this.updateWindDirectionUi();
+  }
+
+  updateWindDirectionUi() {
+    const random = this.physics.randomWindDirection;
+    const deg = Math.round(this.physics.windFromDeg) % 360;
+    const shortWind = window.HudRenderer.windChineseName(deg).split(' ')[0].replace('風', '');
+    const direction = `${String(deg).padStart(3, '0')}° ${shortWind}`;
+    this.dom.windDirVal.textContent = this.physics.windMeanSpeed === 0 ? '無風' : direction;
+    this.dom.windDirSlider.value = deg;
+    this.dom.windDirSlider.disabled = random;
+    this.dom.windFixed.classList.toggle('active', !random);
+    this.dom.windRandom.classList.toggle('active', random);
+    this.dom.windFixed.setAttribute('aria-pressed', String(!random));
+    this.dom.windRandom.setAttribute('aria-pressed', String(random));
+  }
+
   setWindSpeed(val) {
     this.physics.windMeanSpeed = THREE.MathUtils.clamp(val, 0, 12);
     this.dom.windSpeedSlider.value = this.physics.windMeanSpeed;
     const bf = CAASimulatorApp.getBeaufortNumber(this.physics.windMeanSpeed);
     this.dom.windSpeedVal.textContent = `${this.physics.windMeanSpeed.toFixed(1)} m/s · ${bf}級`;
+    this.updateWindDirectionUi();
   }
 
   setExamLevel(levelId, skipSave = false, isBoot = false) {
@@ -1079,18 +1110,18 @@ class CAASimulatorApp {
       .join('');
 
     this.field.setLightingTheme(lv.theme || 'day');
-    this.setWindSpeed(lv.recommendedWind);
+    if (isBoot) this.setWindSpeed(0);
     this.setFpvTilt(lv.recommendedTilt);
     this.setCameraMode(lv.recommendedCam, true);
     this.changeCourse(lv.defaultCourse, true, !isBoot);
     this.setFlightMode(lv.recommendedMode, true);
+    this.gpsPracticeUsed = this.isSingleCoursePractice() && this.physics.flightMode === 'GPS';
 
     if (!skipSave) this.saveUserPrefs();
   }
 
   isGpsLockedByExam() {
-    const lv = this.exam.getLevelCfg();
-    return this.exam.courseId !== 'free' && !lv.allowGpsInExam;
+    return this.exam.isGpsLockedByExam();
   }
 
   isFpvLockedByExam() {
@@ -1119,12 +1150,11 @@ class CAASimulatorApp {
 
     this.dom.resultModal.classList.remove('open');
     this.exam.selectCourse(finalCourseId);
+    this.gpsPracticeUsed = false;
     this.field.setCourseVisuals(finalCourseId, this.exam.currentStage, this.exam.levelId);
     this.field.setTrajectoryColorMode('offset');
 
-    if (this.isGpsLockedByExam() && this.physics.flightMode !== 'ATTI') {
-      this.setFlightMode('ATTI', true);
-    }
+    this.setFlightMode(this.isGpsLockedByExam() ? 'ATTI' : this.physics.flightMode, true);
     if (this.isFpvLockedByExam() && this.cameraMode !== 'LOS') {
       this.setCameraMode('LOS', true);
     }
@@ -1233,6 +1263,7 @@ class CAASimulatorApp {
     this.losGazeReady = false;
     if (this.cameraMode === 'LOS') this.updateCamera(0);
     this.exam.resetExamState();
+    this.gpsPracticeUsed = this.isSingleCoursePractice() && this.physics.flightMode === 'GPS';
     this.field.setCourseVisuals(this.exam.courseId, this.exam.currentStage, this.exam.levelId);
     this.field.clearTrajectory();
     this.replay.resetRecording();
@@ -1254,6 +1285,11 @@ class CAASimulatorApp {
     this.dom.btnArm.textContent = armed ? '運轉中' : '啟動';
   }
 
+  isSingleCoursePractice() {
+    return this.exam.courseId !== 'free' &&
+      !['full_exam', 'g1_exam', 'g2_exam', 'g3_exam'].includes(this.exam.courseId);
+  }
+
   toggleFlightMode() {
     this.setFlightMode(this.physics.flightMode === 'ATTI' ? 'GPS' : 'ATTI');
   }
@@ -1272,6 +1308,14 @@ class CAASimulatorApp {
     const isAtti = mode === 'ATTI';
     this.dom.btnMode.textContent = isAtti ? 'ATTI' : 'GPS';
     this.dom.btnMode.className = `dock-pill-btn ${isAtti ? 'mode-atti' : 'mode-gps'}`;
+    this.dom.modeAtti.classList.toggle('active', isAtti);
+    this.dom.modeGps.classList.toggle('active', !isAtti);
+    this.dom.modeAtti.setAttribute('aria-pressed', String(isAtti));
+    this.dom.modeGps.setAttribute('aria-pressed', String(!isAtti));
+    this.dom.modeGps.disabled = this.isGpsLockedByExam();
+    this.dom.modeHelp.textContent = this.isGpsLockedByExam() ? '模擬考限 ATTI' : (isAtti ? 'ATTI 姿態' : 'GPS 定位');
+    this.dom.btnMode.title = this.isGpsLockedByExam() ? '模擬考限 ATTI' : '切換 ATTI 姿態／GPS 定位（M）';
+    if (!isAtti && this.isSingleCoursePractice()) this.gpsPracticeUsed = true;
   }
 
   toggleCamera() {
@@ -1369,17 +1413,17 @@ class CAASimulatorApp {
   }
 
   showResultModal(res) {
-    this.dom.resLevelBadge.textContent = `${res.levelName} · 測驗評鑑報告`;
+    this.dom.resLevelBadge.textContent = this.gpsPracticeUsed ? `${res.levelName} · GPS 輔助練習報告` : `${res.levelName} · 測驗評鑑報告`;
     this.dom.resultGrade.textContent = res.passed ? '通過' : (res.disqualified ? '重大違失淘汰' : '未通過');
     this.dom.resultGrade.className = `result-grade ${res.passed ? 'pass' : 'fail'}`;
-    this.dom.resultSummary.textContent = res.summaryText;
+    this.dom.resultSummary.textContent = this.gpsPracticeUsed ? 'GPS 輔助練習結果，非正式模擬考成績。' + res.summaryText : res.summaryText;
     this.dom.resScore.textContent = res.disqualified ? '直接不及格' : `${res.passed ? '合格' : '未達標'}（${res.score} 分）`;
     this.dom.resScore.className = `telem-val ${res.passed ? '' : 'status-bad'}`;
     this.dom.resViolations.textContent = `${res.violations} 次`;
     const m = Math.floor(res.elapsedSec / 60);
     const s = Math.round(res.elapsedSec % 60);
     this.dom.resTime.textContent = `${m}m ${s}s`;
-    this.dom.resMode.textContent = `${res.levelName} · ${this.physics.flightMode}`;
+    this.dom.resMode.textContent = `${res.levelName} · ${this.gpsPracticeUsed ? 'GPS 輔助練習' : this.physics.flightMode}`;
 
     // 全流程各科總覽
     if (res.isFullExam && res.stageStats) {
@@ -1487,7 +1531,7 @@ class CAASimulatorApp {
       } else if (this.exam.completed) {
         this.dom.taskMeta.textContent = this.exam.disqualified ? '淘汰' : `${this.exam.score}分`;
       } else {
-        this.dom.taskMeta.textContent = `${this.exam.stepIndex + 1}/${this.exam.steps.length}`;
+        this.dom.taskMeta.textContent = `${this.gpsPracticeUsed ? 'GPS練習 · ' : ''}${this.exam.stepIndex + 1}/${this.exam.steps.length}`;
       }
       this.dom.taskTitle.textContent = examStatus.stepTitle;
 
@@ -1628,6 +1672,7 @@ class CAASimulatorApp {
     }
 
     this.physics.step(dt, ctrl);
+    if (!this.dom.settingsPopover.classList.contains('hidden')) this.updateWindDirectionUi();
     if (this.physics.armed !== this.dom.btnArm.classList.contains('armed')) {
       this.updateArmUi();
     }

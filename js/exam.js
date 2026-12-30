@@ -797,6 +797,11 @@ class CAAExamSystem {
     this.finishExam(false, `重大違失直接淘汰（一票否決）：${reason}`);
   }
 
+  isGpsLockedByExam() {
+    return ['full_exam', 'g1_exam', 'g2_exam', 'g3_exam'].includes(this.courseId) &&
+      !this.getLevelCfg().allowGpsInExam;
+  }
+
   update(dt, physics) {
     const lv = this.getLevelCfg();
 
@@ -807,7 +812,7 @@ class CAAExamSystem {
       this.status.calloutText = '';
     }
 
-    if (this.courseId !== 'free' && !lv.allowGpsInExam && physics.flightMode !== 'ATTI') {
+    if (this.isGpsLockedByExam() && physics.flightMode !== 'ATTI') {
       physics.setFlightMode('ATTI');
     }
 

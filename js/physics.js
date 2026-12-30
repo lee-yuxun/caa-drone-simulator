@@ -35,8 +35,11 @@ class DronePhysics {
     this.gpsHolding = false;
 
     // 環境風場設定
-    this.windMeanSpeed = 2.0; // m/s 預設微風讓 ATTI 漂移感真實自然
+    this.windMeanSpeed = 0; // m/s 預設完全無風
     this.windFromDeg = 60;    // 東北東風
+    this.randomWindDirection = false;
+    this.randomWindTarget = 60;
+    this.randomWindRemaining = 0;
     this.gustEnabled = true;
     this.gustIntensity = 1.0; // 1.0 標準陣風
 
@@ -66,6 +69,7 @@ class DronePhysics {
     this.gpsHoldPos.z = z;
     this.gpsHolding = true;
     this.armed = false;
+    this.resetWindDirection();
     this.updateQuaternion();
   }
 
@@ -99,17 +103,39 @@ class DronePhysics {
     this.quat.setFromEuler(this._tmpEuler);
   }
 
+  setRandomWindDirection(enabled) {
+    this.randomWindDirection = Boolean(enabled);
+    if (enabled) this.resetWindDirection();
+  }
+
+  resetWindDirection() {
+    if (!this.randomWindDirection) return;
+    this.windFromDeg = Math.random() * 360;
+    this.randomWindTarget = Math.random() * 360;
+    this.randomWindRemaining = 8 + Math.random() * 8;
+  }
+
   updateEnvironment(dt) {
     this.simTime += dt;
+    if (this.randomWindDirection && this.windMeanSpeed > 0) {
+      this.randomWindRemaining -= dt;
+      if (this.randomWindRemaining <= 0) {
+        this.randomWindTarget = Math.random() * 360;
+        this.randomWindRemaining = 8 + Math.random() * 8;
+      }
+      const delta = (this.randomWindTarget - this.windFromDeg + 540) % 360 - 180;
+      const turn = THREE.MathUtils.clamp(delta, -12 * dt, 12 * dt);
+      this.windFromDeg = (this.windFromDeg + turn + 360) % 360;
+    }
     const rad = THREE.MathUtils.degToRad(this.windFromDeg);
     // 氣象風向為「來向」，故氣流推進向量為 (-sin, 0, +cos)
     const baseVx = -Math.sin(rad) * this.windMeanSpeed;
     const baseVz = Math.cos(rad) * this.windMeanSpeed;
 
-    if (this.gustEnabled && (this.windMeanSpeed > 0.05 || this.gustIntensity > 0)) {
+    if (this.gustEnabled && this.windMeanSpeed > 0) {
       const t = this.simTime;
       // 結合多頻自然諧波與隨機微擾模擬真實陣風與氣壓亂流
-      const gustAmp = Math.max(0.45, this.windMeanSpeed * 0.36) * this.gustIntensity;
+      const gustAmp = Math.min(1, this.windMeanSpeed) * Math.max(0.45, this.windMeanSpeed * 0.36) * this.gustIntensity;
       const gx = (Math.sin(t * 1.13) * 0.5 + Math.sin(t * 2.71 + 1.2) * 0.32 + Math.cos(t * 4.9) * 0.18) * gustAmp;
       const gz = (Math.cos(t * 0.97 + 0.5) * 0.5 + Math.sin(t * 2.33 + 2.4) * 0.32 + Math.sin(t * 5.3) * 0.18) * gustAmp;
       // 只取正向陣風突增與側向擺動，使高風速時能真實觸發陣風峰值
@@ -117,9 +143,9 @@ class DronePhysics {
       const surgeX = -Math.sin(rad) * surge;
       const surgeZ = Math.cos(rad) * surge;
 
-      const gy = (Math.sin(t * 1.65) * 0.55 + Math.cos(t * 3.4) * 0.45) * (0.28 + this.windMeanSpeed * 0.04) * this.gustIntensity;
+      const gy = (Math.sin(t * 1.65) * 0.55 + Math.cos(t * 3.4) * 0.45) * Math.min(1, this.windMeanSpeed) * (0.28 + this.windMeanSpeed * 0.04) * this.gustIntensity;
       this.gustState.set(gx * 0.65 + surgeX, gy, gz * 0.65 + surgeZ);
-      this.baroDrift = Math.sin(t * 0.85) * 0.045 + Math.cos(t * 2.1) * 0.025;
+      this.baroDrift = Math.min(1, this.windMeanSpeed) * (Math.sin(t * 0.85) * 0.045 + Math.cos(t * 2.1) * 0.025);
     } else {
       this.gustState.set(0, 0, 0);
       this.baroDrift = 0;

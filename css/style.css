@@ -465,6 +465,14 @@ html, body {
   transition: opacity 0.2s var(--ease-apple), transform 0.2s var(--ease-apple);
 }
 
+#settings-popover {
+  max-height: calc(100dvh - 82px);
+  overflow-y: auto;
+  overscroll-behavior: contain;
+}
+.seg-control-3.two-options { grid-template-columns: repeat(2, 1fr); }
+.seg-btn:disabled, #slider-wind-dir:disabled { opacity: 0.45; cursor: not-allowed; }
+
 #settings-popover.hidden {
   opacity: 0;
   pointer-events: none;

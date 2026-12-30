@@ -129,11 +129,19 @@
   <aside id="settings-popover" class="hidden">
     <div class="scene-source-note">宜蘭大學城南考場情境 · 公開照片參考，非實地測繪</div>
     <div class="slider-row">
+      <div class="slider-label-line"><span>飛行模式</span><span id="mode-help" class="slider-val">ATTI 姿態</span></div>
+      <div class="seg-control-3 two-options">
+        <button id="mode-atti" type="button" class="seg-btn active" aria-pressed="true">ATTI 姿態</button>
+        <button id="mode-gps" type="button" class="seg-btn" aria-pressed="false">GPS 定位</button>
+      </div>
+      <small class="scene-source-note">單科可用 GPS 輔助練習；模擬考維持原模式限制。</small>
+    </div>
+    <div class="slider-row">
       <div class="slider-label-line">
         <span>風速與蒲福風級</span>
-        <span id="val-wind-speed" class="slider-val">2.8 m/s · 2級</span>
+        <span id="val-wind-speed" class="slider-val">0.0 m/s · 0級</span>
       </div>
-      <input id="slider-wind-speed" tabindex="-1" type="range" min="0" max="12" step="0.1" value="2.8" />
+      <input id="slider-wind-speed" tabindex="-1" type="range" min="0" max="12" step="0.1" value="0" />
     </div>
 
     <div class="slider-row">
@@ -141,7 +149,12 @@
         <span>風向</span>
         <span id="val-wind-dir" class="slider-val">060° 東北</span>
       </div>
-      <input id="slider-wind-dir" tabindex="-1" type="range" min="0" max="359" step="1" value="60" />
+      <div class="seg-control-3 two-options">
+        <button id="wind-fixed" type="button" class="seg-btn active" aria-pressed="true">固定風向</button>
+        <button id="wind-random" type="button" class="seg-btn" aria-pressed="false">隨機風向</button>
+      </div>
+      <input id="slider-wind-dir" tabindex="-1" type="range" min="0" max="359" step="1" value="60" aria-label="固定風向角度" />
+      <small class="scene-source-note">隨機風向在有風時平滑變化，風速 0 為完全無風。</small>
     </div>
 
     <div class="slider-row">
