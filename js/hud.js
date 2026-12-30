@@ -86,7 +86,8 @@ class HudRenderer {
 
     // 2. 上方輕量化航向刻度
     const tapeW = 180;
-    const tapeY = 92;
+    const compact = w <= 1120 || window.matchMedia?.("(pointer: coarse)").matches;
+    const tapeY = compact ? Math.min(h*.44, Math.max(96,document.getElementById("task-banner").getBoundingClientRect().bottom+23)) : 92;
     const hdg = physics.getHeadingDeg();
     ctx.textAlign = 'center';
     ctx.strokeStyle = whiteMuted;
@@ -114,8 +115,8 @@ class HudRenderer {
     }
 
     // 3. 左右無邊框純淨數值讀數（空速 / 高度 / 油門與風向）
-    const leftX = cx - 185;
-    const rightX = cx + 185;
+    const leftX = Math.max(76,cx - Math.min(185,w*.30));
+    const rightX = Math.min(w-78,cx + Math.min(185,w*.30));
     const spd = physics.getGroundSpeed();
     const alt = physics.pos.y;
     const minA = (examStatus && examStatus.altBandMin) || 0.5;
@@ -156,7 +157,7 @@ class HudRenderer {
 
       ctx.fillStyle = 'rgba(255, 255, 255, 0.55)';
       ctx.font = '500 11px -apple-system, BlinkMacSystemFont, "SF Pro Text", sans-serif';
-      ctx.fillText(`${physics.currentWindSpeed.toFixed(1)} m/s`, rightX + 22, cy + 30);
+      ctx.fillText(`${physics.currentWindSpeed.toFixed(1)} m/s`, Math.min(w-58,rightX + 22), cy + 30);
     }
 
     ctx.restore();

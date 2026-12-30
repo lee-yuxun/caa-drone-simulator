@@ -234,12 +234,12 @@ class DronePhysics {
         this.gpsHoldPos.z = this.pos.z;
       } else {
         if (!this.gpsHolding) {
-          // 當水平速度趨近煞停時鎖定精確座標
-          this.gpsHoldPos.x = this.pos.x;
-          this.gpsHoldPos.z = this.pos.z;
-          if (Math.hypot(this.vel.x, this.vel.z) < 0.8) {
-            this.gpsHolding = true;
-          }
+          // 放桿後預留短距離煞停，之後保持單一定位點；不因風擾一直移動目標。
+          const speed = Math.hypot(this.vel.x,this.vel.z);
+          const brakeTime = Math.min(0.35, 1.6/Math.max(0.01,speed));
+          this.gpsHoldPos.x = this.pos.x + this.vel.x*brakeTime;
+          this.gpsHoldPos.z = this.pos.z + this.vel.z*brakeTime;
+          this.gpsHolding = true;
         }
         const errX = this.gpsHoldPos.x - this.pos.x;
         const errZ = this.gpsHoldPos.z - this.pos.z;
@@ -272,8 +272,11 @@ class DronePhysics {
     }
 
     // 3. 內迴路姿態陀螺儀 PD 控制與角速度阻尼
-    const pitchAcc = (cmdPitch - this.pitch) * this.cfg.ATTITUDE_KP - this.pitchRate * this.cfg.ATTITUDE_KD;
-    const rollAcc = (cmdRoll - this.roll) * this.cfg.ATTITUDE_KP - this.rollRate * this.cfg.ATTITUDE_KD;
+    // GPS 的姿態調節增加阻尼，避免定位補償時來回擺動；ATTI 保留原值。
+    const attKp = this.flightMode === 'GPS' ? 18 : this.cfg.ATTITUDE_KP;
+    const attKd = this.flightMode === 'GPS' ? 7.5 : this.cfg.ATTITUDE_KD;
+    const pitchAcc = (cmdPitch - this.pitch) * attKp - this.pitchRate * attKd;
+    const rollAcc = (cmdRoll - this.roll) * attKp - this.rollRate * attKd;
     this.pitchRate += pitchAcc * safeDt;
     this.rollRate += rollAcc * safeDt;
     this.pitch += this.pitchRate * safeDt;
@@ -303,13 +306,17 @@ class DronePhysics {
           this.targetAlt = this.pos.y;
         }
         // ATTI 模式下氣壓計受環境亂流有些微高低浮動；GPS 模式結合融合高度更穩定
-        const baroNoise = this.flightMode === 'ATTI' ? this.baroDrift : this.baroDrift * 0.25;
+        const baroNoise = this.flightMode === 'ATTI' ? this.baroDrift : this.baroDrift * 0.05;
         const altHoldCorrection = Math.abs(ctrl.throttle) <= 0.04
-          ? ((this.targetAlt + baroNoise) - this.pos.y) * 1.65
+          ? ((this.targetAlt + baroNoise) - this.pos.y) * (this.flightMode === 'GPS' ? 2.1 : 1.65)
           : 0;
 
         const totalTargetVy = targetClimb + altHoldCorrection;
-        const reqAy = (totalTargetVy - this.vel.y) * 3.8;
+        let reqAy = (totalTargetVy - this.vel.y) * 3.8;
+        if (this.flightMode === 'GPS') {
+          const rx=this.vel.x-this.currentWindVec.x, ry=this.vel.y-this.currentWindVec.y*.55, rz=this.vel.z-this.currentWindVec.z;
+          reqAy += (this.cfg.LINEAR_DRAG+this.cfg.QUAD_DRAG*Math.hypot(rx,ry,rz))*1.15*ry/m;
+        }
         const tiltCos = Math.max(0.55, Math.cos(this.pitch) * Math.cos(this.roll));
         const reqThrust = m * (g + reqAy) / tiltCos;
         const maxThrust = m * g * this.cfg.MAX_THRUST_RATIO;

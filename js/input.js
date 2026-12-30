@@ -336,12 +336,13 @@ class InputController {
    * 綁定行動裝置雙拇指虛擬觸控搖桿（支援雙指獨立 Pointer ID 同步多點觸控與自動回中）
    */
   bindVirtualTouchPads(leftPad, leftKnob, rightPad, rightKnob) {
+    const resetters = [];
     const setupPad = (padEl, knobEl, side) => {
       if (!padEl || !knobEl || !padEl.addEventListener) return;
       let activePointerId = null;
       let centerX = 0;
       let centerY = 0;
-      const maxRadius = 42;
+      let maxRadius = 42;
 
       const updateStickFromEvent = (e) => {
         const dx = (e.clientX || 0) - centerX;
@@ -366,7 +367,11 @@ class InputController {
       };
 
       const resetPad = () => {
+        const oldId = activePointerId;
         activePointerId = null;
+        if (oldId !== null && padEl.hasPointerCapture?.(oldId)) {
+          try { padEl.releasePointerCapture(oldId); } catch (_) {}
+        }
         if (side === 'left') {
           this.touchSticks.leftX = 0;
           this.touchSticks.leftY = 0;
@@ -390,6 +395,9 @@ class InputController {
         const rect = padEl.getBoundingClientRect ? padEl.getBoundingClientRect() : { left: 0, top: 0, width: 116, height: 116 };
         centerX = rect.left + rect.width / 2;
         centerY = rect.top + rect.height / 2;
+        // Same full-scale signal at the edge of each responsive pad.
+        const knob = knobEl.getBoundingClientRect();
+        maxRadius = Math.max(12,(Math.min(rect.width,rect.height)-Math.max(knob.width,knob.height))/2-2);
         if (side === 'left') this.touchSticks.leftActive = true;
         else this.touchSticks.rightActive = true;
         updateStickFromEvent(e);
@@ -407,11 +415,21 @@ class InputController {
         if (pid === activePointerId) resetPad();
       });
 
-      padEl.addEventListener('pointercancel', resetPad);
+      padEl.addEventListener('pointercancel', (e) => { if (e.pointerId === activePointerId) resetPad(); });
+      padEl.addEventListener('lostpointercapture', (e) => { if (e.pointerId === activePointerId) resetPad(); });
+      padEl.addEventListener('contextmenu', e=>e.preventDefault());
+      resetters.push(resetPad);
     };
 
     setupPad(leftPad, leftKnob, 'left');
     setupPad(rightPad, rightKnob, 'right');
+    this.resetVirtualTouchPads = () => {
+      const active = this.touchSticks.leftActive || this.touchSticks.rightActive;
+      resetters.forEach(fn=>fn());
+      if (active) this.kbSmoothed = {throttle:0,yaw:0,pitch:0,roll:0};
+    };
+    window.addEventListener('blur',this.resetVirtualTouchPads);
+    document.addEventListener('visibilitychange',()=>{ if(document.hidden) this.resetVirtualTouchPads(); });
   }
 
   update(dt) {

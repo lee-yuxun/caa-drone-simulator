@@ -1056,7 +1056,16 @@ class CAASimulatorApp {
   syncTouchSticksUi() {
     this.dom.chipTouch.classList.toggle('active', this.touchSticksVisible);
     const hideSticks = !this.touchSticksVisible || this.replay.active || this.appSection === 'written';
+    if(hideSticks) this.input.resetVirtualTouchPads?.();
     this.dom.touchSticksLayer.classList.toggle('hidden', hideSticks);
+    document.body.classList.toggle('no-touch-hud',hideSticks);
+    this.updateTouchLabels();
+  }
+
+  updateTouchLabels() {
+    const mode2 = this.input.config.stickMode === 2;
+    document.getElementById('touch-label-left').textContent = mode2 ? '油門 / 偏航' : '前後 / 偏航';
+    document.getElementById('touch-label-right').textContent = mode2 ? '前後 / 左右' : '油門 / 左右';
   }
 
   setSunMode(mode, skipSave = false) {
@@ -1177,6 +1186,7 @@ class CAASimulatorApp {
   openPreflightModal() {
     const lv = this.exam.getLevelCfg();
     this.preflightOpen = true;
+    this.input.resetVirtualTouchPads?.();
     this.dom.pfTitle.textContent = `${lv.name} · 考前 360° 檢查與口試確認`;
 
     if (lv.missionSpec) {
@@ -1257,6 +1267,7 @@ class CAASimulatorApp {
   }
 
   resetAll() {
+    this.input.resetVirtualTouchPads?.();
     if (this.replay.active) this.stopReplayMode();
     this.dom.resultModal.classList.remove('open');
     this.physics.reset();
@@ -1364,6 +1375,7 @@ class CAASimulatorApp {
 
   toggleCalibModal(forceState) {
     this.calibModalOpen = forceState !== undefined ? forceState : !this.calibModalOpen;
+    this.input.resetVirtualTouchPads?.();
     this.dom.calibModal.classList.toggle('open', this.calibModalOpen);
     if (!this.calibModalOpen) {
       this.input.cancelListening();
@@ -1376,6 +1388,7 @@ class CAASimulatorApp {
 
   refreshCalibModalUI(hintMsg) {
     const cfg = this.input.config;
+    this.updateTouchLabels();
     this.dom.segMode2.classList.toggle('active', cfg.stickMode === 2);
     this.dom.segMode1.classList.toggle('active', cfg.stickMode === 1);
     this.dom.segThrCenter.classList.toggle('active', cfg.throttleType === 'center');
@@ -1595,6 +1608,7 @@ class CAASimulatorApp {
   }
 
   onResize() {
+    this.input.resetVirtualTouchPads?.();
     this.camera.aspect = window.innerWidth / window.innerHeight;
     if (this.cameraMode === 'LOS' && !this.replay.active) {
       this.camera.fov = window.CAAPilotView.fovForAspect(this.camera.aspect);
