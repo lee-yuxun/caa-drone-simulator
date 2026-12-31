@@ -155,6 +155,13 @@
       </div>
       <input id="slider-wind-dir" tabindex="-1" type="range" min="0" max="359" step="1" value="60" aria-label="固定風向角度" />
       <small class="scene-source-note">隨機風向在有風時平滑變化，風速 0 為完全無風。</small>
+      <label class="wind-profile-label" for="wind-profile">風場型態</label>
+      <select id="wind-profile" class="wind-profile-select">
+        <option value="steady">穩定風</option>
+        <option value="normal" selected>一般陣風</option>
+        <option value="gusty">明顯陣風</option>
+      </select>
+      <small id="wind-live" class="scene-source-note">即時風：無風</small>
     </div>
 
     <div class="slider-row">
@@ -698,6 +705,7 @@
   <script src="js/pilot-view.js"></script>
   <script src="js/audio.js"></script>
   <script src="js/physics.js"></script>
+  <script src="js/scene-detail.js"></script>
   <script src="js/field.js"></script>
   <script src="js/input.js"></script>
   <script src="js/exam.js"></script>

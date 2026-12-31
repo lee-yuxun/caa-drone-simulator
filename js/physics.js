@@ -47,6 +47,7 @@ class DronePhysics {
     this.currentWindVec = new THREE.Vector3();
     this.currentWindSpeed = 0;
     this.gustState = new THREE.Vector3();
+    this.windEstimate = new THREE.Vector3();
     this.baroDrift = 0;
     this.simTime = 0;
 
@@ -64,6 +65,7 @@ class DronePhysics {
     this.rollRate = 0;
     this.yawRate = 0;
     this.motorThrottle = 0;
+    this.windEstimate.set(0, 0, 0);
     this.targetAlt = 0;
     this.gpsHoldPos.x = x;
     this.gpsHoldPos.z = z;
@@ -133,8 +135,12 @@ class DronePhysics {
     const baseVz = Math.cos(rad) * this.windMeanSpeed;
 
     if (this.gustEnabled && this.windMeanSpeed > 0) {
-      const t = this.simTime;
-      // 結合多頻自然諧波與隨機微擾模擬真實陣風與氣壓亂流
+      // Sample a wind-aligned moving phase. Different positions encounter
+      // different parts of the gust instead of the whole field pulsing together.
+      const along = -Math.sin(rad)*this.pos.x + Math.cos(rad)*this.pos.z;
+      const cross = Math.cos(rad)*this.pos.x + Math.sin(rad)*this.pos.z;
+      const t = this.simTime - along / Math.max(1, this.windMeanSpeed) * 0.18 + cross * 0.018;
+      // 結合多頻自然諧波與微擾模擬陣風與氣壓亂流
       const gustAmp = Math.min(1, this.windMeanSpeed) * Math.max(0.45, this.windMeanSpeed * 0.36) * this.gustIntensity;
       const gx = (Math.sin(t * 1.13) * 0.5 + Math.sin(t * 2.71 + 1.2) * 0.32 + Math.cos(t * 4.9) * 0.18) * gustAmp;
       const gz = (Math.cos(t * 0.97 + 0.5) * 0.5 + Math.sin(t * 2.33 + 2.4) * 0.32 + Math.sin(t * 5.3) * 0.18) * gustAmp;
@@ -144,7 +150,12 @@ class DronePhysics {
       const surgeZ = Math.cos(rad) * surge;
 
       const gy = (Math.sin(t * 1.65) * 0.55 + Math.cos(t * 3.4) * 0.45) * Math.min(1, this.windMeanSpeed) * (0.28 + this.windMeanSpeed * 0.04) * this.gustIntensity;
-      this.gustState.set(gx * 0.65 + surgeX, gy, gz * 0.65 + surgeZ);
+      // Smooth the field so a slider change or
+      // a gust peak cannot inject an instantaneous acceleration into the airframe.
+      const blend = 1 - Math.exp(-Math.max(0, dt) / 0.24);
+      this.gustState.x += (gx * 0.65 + surgeX - this.gustState.x) * blend;
+      this.gustState.y += (gy - this.gustState.y) * blend;
+      this.gustState.z += (gz * 0.65 + surgeZ - this.gustState.z) * blend;
       this.baroDrift = Math.min(1, this.windMeanSpeed) * (Math.sin(t * 0.85) * 0.045 + Math.cos(t * 2.1) * 0.025);
     } else {
       this.gustState.set(0, 0, 0);
@@ -165,9 +176,22 @@ class DronePhysics {
    * @param {object} ctrl 標準化搖桿輸入 { throttle: -1~1, yaw: -1~1, pitch: -1~1, roll: -1~1, throttleType: 'center'|'fpv' }
    */
   step(dt, ctrl) {
-    if (!(dt > 0)) return;
-    const safeDt = Math.min(dt, 0.05);
+    if (!(dt > 0) || !Number.isFinite(dt)) return;
+    // Bound catch-up after a stalled tab. Substeps make control and wind response
+    // consistent on 30/60/120 Hz displays without changing exam timing.
+    const elapsed = Math.min(dt, 0.05);
+    const maxStep = this.cfg.PHYSICS_STEP || 1 / 120;
+    const steps = Math.max(1, Math.ceil(elapsed / maxStep - 1e-9));
+    for (let i = 0; i < steps; i++) this.stepSub(elapsed / steps, ctrl);
+  }
+
+  stepSub(safeDt, ctrl) {
     this.updateEnvironment(safeDt);
+    // A finite-bandwidth estimate avoids perfect, instantaneous gust cancellation.
+    const windBlend = 1 - Math.exp(-safeDt / (this.cfg.WIND_ESTIMATE_TAU || 0.38));
+    this.windEstimate.x += (this.currentWindVec.x - this.windEstimate.x) * windBlend;
+    this.windEstimate.y += (this.currentWindVec.y - this.windEstimate.y) * windBlend;
+    this.windEstimate.z += (this.currentWindVec.z - this.windEstimate.z) * windBlend;
 
     const m = this.cfg.MASS;
     const g = this.cfg.GRAVITY;
@@ -248,14 +272,19 @@ class DronePhysics {
       }
 
       // 計算對抗風阻與達成目標速度所需的世界水平加速度
-      const relWindX = this.currentWindVec.x - this.vel.x;
-      const relWindZ = this.currentWindVec.z - this.vel.z;
+      const relWindX = this.windEstimate.x - this.vel.x;
+      const relWindZ = this.windEstimate.z - this.vel.z;
       const relSpeed = Math.hypot(relWindX, relWindZ);
       const windAccCompX = (this.cfg.LINEAR_DRAG * relWindX + this.cfg.QUAD_DRAG * relSpeed * relWindX) / m;
       const windAccCompZ = (this.cfg.LINEAR_DRAG * relWindZ + this.cfg.QUAD_DRAG * relSpeed * relWindZ) / m;
 
-      const reqAccX = (desiredWorldVx - this.vel.x) * this.cfg.GPS_VEL_KP - windAccCompX;
-      const reqAccZ = (desiredWorldVz - this.vel.z) * this.cfg.GPS_VEL_KP - windAccCompZ;
+      let reqAccX = (desiredWorldVx - this.vel.x) * this.cfg.GPS_VEL_KP - windAccCompX;
+      let reqAccZ = (desiredWorldVz - this.vel.z) * this.cfg.GPS_VEL_KP - windAccCompZ;
+      // Limit total horizontal demand (not each axis independently) to avoid
+      // diagonal commands exceeding the available thrust and overshooting.
+      const demand = Math.hypot(reqAccX, reqAccZ);
+      const limit = this.cfg.GPS_MAX_ACCEL || 5;
+      if (demand > limit) { reqAccX *= limit / demand; reqAccZ *= limit / demand; }
 
       // 投影回機身前向/右向並轉換為目標傾角
       const reqAccFwd = reqAccX * fwdX + reqAccZ * fwdZ;
@@ -273,8 +302,8 @@ class DronePhysics {
 
     // 3. 內迴路姿態陀螺儀 PD 控制與角速度阻尼
     // GPS 的姿態調節增加阻尼，避免定位補償時來回擺動；ATTI 保留原值。
-    const attKp = this.flightMode === 'GPS' ? 18 : this.cfg.ATTITUDE_KP;
-    const attKd = this.flightMode === 'GPS' ? 7.5 : this.cfg.ATTITUDE_KD;
+    const attKp = this.flightMode === 'GPS' ? (this.cfg.GPS_ATTITUDE_KP || 48) : this.cfg.ATTITUDE_KP;
+    const attKd = this.flightMode === 'GPS' ? (this.cfg.GPS_ATTITUDE_KD || 13.2) : this.cfg.ATTITUDE_KD;
     const pitchAcc = (cmdPitch - this.pitch) * attKp - this.pitchRate * attKd;
     const rollAcc = (cmdRoll - this.roll) * attKp - this.rollRate * attKd;
     this.pitchRate += pitchAcc * safeDt;
@@ -372,9 +401,17 @@ class DronePhysics {
       this.reset();
       return;
     }
-    this.pos.x = THREE.MathUtils.clamp(this.pos.x, -65, 65);
-    this.pos.z = THREE.MathUtils.clamp(this.pos.z, -80, 35);
-    this.pos.y = THREE.MathUtils.clamp(this.pos.y, 0, 35);
+    // At the virtual field edge remove only outward velocity; otherwise a
+    // clamped position accumulates hidden speed and makes recovery sluggish.
+    if (this.pos.x < -65 || this.pos.x > 65) {
+      this.pos.x = THREE.MathUtils.clamp(this.pos.x, -65, 65);
+      if (this.vel.x * Math.sign(this.pos.x) > 0) this.vel.x = 0;
+    }
+    if (this.pos.z < -80 || this.pos.z > 35) {
+      this.pos.z = THREE.MathUtils.clamp(this.pos.z, -80, 35);
+      if ((this.pos.z < 0 && this.vel.z < 0) || (this.pos.z > 0 && this.vel.z > 0)) this.vel.z = 0;
+    }
+    if (this.pos.y > 35) { this.pos.y = 35; if (this.vel.y > 0) this.vel.y = 0; }
   }
 
   getHeadingDeg() {

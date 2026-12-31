@@ -226,6 +226,8 @@ class CAASimulatorApp {
       windDirVal: document.getElementById('val-wind-dir'),
       windFixed: document.getElementById('wind-fixed'),
       windRandom: document.getElementById('wind-random'),
+      windProfile: document.getElementById('wind-profile'),
+      windLive: document.getElementById('wind-live'),
       modeAtti: document.getElementById('mode-atti'),
       modeGps: document.getElementById('mode-gps'),
       modeHelp: document.getElementById('mode-help'),
@@ -373,6 +375,7 @@ class CAASimulatorApp {
         showTrajectory: this.field.showTrajectory,
         muted: this.audio.muted,
         sunMode: this.field.sunMode,
+        windProfile: this.windProfile || 'normal',
         touchSticksVisible: this.touchSticksVisible
       }));
     } catch (e) {
@@ -404,6 +407,7 @@ class CAASimulatorApp {
       if (prefs.sunMode) {
         this.setSunMode(prefs.sunMode, true);
       }
+      if (prefs.windProfile) this.setWindProfile(prefs.windProfile, true);
       if (typeof prefs.touchSticksVisible === 'boolean') {
         this.touchSticksVisible = prefs.touchSticksVisible;
       }
@@ -504,6 +508,7 @@ class CAASimulatorApp {
     });
     this.dom.windFixed.addEventListener('click', () => this.setRandomWindDirection(false));
     this.dom.windRandom.addEventListener('click', () => this.setRandomWindDirection(true));
+    this.dom.windProfile.addEventListener('change', e => this.setWindProfile(e.target.value));
     this.dom.modeAtti.addEventListener('click', () => this.setFlightMode('ATTI'));
     this.dom.modeGps.addEventListener('click', () => this.setFlightMode('GPS'));
 
@@ -1076,6 +1081,15 @@ class CAASimulatorApp {
     if (!skipSave) this.saveUserPrefs();
   }
 
+  setWindProfile(profile, skipSave = false) {
+    if (!['steady','normal','gusty'].includes(profile)) return;
+    this.windProfile = profile;
+    this.physics.gustEnabled = profile !== 'steady';
+    this.physics.gustIntensity = profile === 'gusty' ? 1.4 : 1;
+    this.dom.windProfile.value = profile;
+    if (!skipSave) this.saveUserPrefs();
+  }
+
   setRandomWindDirection(enabled) {
     this.physics.setRandomWindDirection(enabled);
     this.updateWindDirectionUi();
@@ -1093,6 +1107,11 @@ class CAASimulatorApp {
     this.dom.windRandom.classList.toggle('active', random);
     this.dom.windFixed.setAttribute('aria-pressed', String(!random));
     this.dom.windRandom.setAttribute('aria-pressed', String(random));
+    const speed=this.physics.currentWindSpeed;
+    const wind=this.physics.currentWindVec;
+    const from=(THREE.MathUtils.radToDeg(Math.atan2(-wind.x,wind.z))+360)%360;
+    const live=speed<0.05 ? '即時風：無風' : `即時風：${speed.toFixed(1)} m/s · 來向 ${String(Math.round(from)%360).padStart(3,'0')}°`;
+    if (this.dom.windLive.textContent !== live) this.dom.windLive.textContent=live;
   }
 
   setWindSpeed(val) {
@@ -1244,6 +1263,7 @@ class CAASimulatorApp {
     this.audio.updateRotor(false, 0);
 
     this.field.showTrajectory = true;
+    this.field.droneGroup.visible = true;
     this.dom.chipTrail.classList.add('active');
     this.dom.fpvOsd.classList.remove('visible');
     this.dom.bottomHud.classList.add('hidden');
@@ -1345,11 +1365,14 @@ class CAASimulatorApp {
     this.cameraMode = mode;
     this.losGazeReady = false;
     const isLos = mode === 'LOS';
+    // The onboard lens is inside the airframe; do not render the external
+    // model through the lens. Replay and ground views retain the full model.
+    this.field.droneGroup.visible = isLos || this.replay.active;
     this.dom.btnCam.textContent = isLos ? '飛手' : 'FPV';
     this.dom.btnCam.setAttribute('aria-label',isLos?'飛手視角':'FPV 視角');
     this.dom.btnCam.title = isLos ? '固定飛手站位 · 視高 1.7m · 視線追蹤（C 切換）' : '切換視角 (C)';
     this.dom.fpvOsd.classList.toggle('visible', !isLos && !this.replay.active);
-    this.camera.fov = isLos ? window.CAAPilotView.fovForAspect(this.camera.aspect) : 78;
+    this.camera.fov = isLos ? window.CAAPilotView.fovForAspect(this.camera.aspect) : 88;
     this.camera.updateProjectionMatrix();
     if (isLos) this.updateCamera(0);
   }

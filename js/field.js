@@ -12,7 +12,7 @@ class CAAFieldScene {
     this.scene.fog = new THREE.FogExp2(0x9bc5e4, 0.0048);
 
     this.renderer = new THREE.WebGLRenderer({ antialias: true, powerPreference: 'high-performance' });
-    this.renderer.setPixelRatio(Math.min(window.devicePixelRatio, 2));
+    this.renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, window.matchMedia?.("(pointer: coarse)").matches ? 1.5 : 2));
     this.renderer.setSize(window.innerWidth, window.innerHeight);
     this.renderer.shadowMap.enabled = true;
     this.renderer.shadowMap.type = THREE.PCFSoftShadowMap;
@@ -100,14 +100,28 @@ class CAAFieldScene {
 
     const makeSkyTex = (stops) => {
       const c = document.createElement('canvas');
-      c.width = 32;
+      c.width = 512;
       c.height = 256;
       const sctx = c.getContext('2d');
       const grad = sctx.createLinearGradient(0, 0, 0, 256);
       stops.forEach(([pos, col]) => grad.addColorStop(pos, col));
       sctx.fillStyle = grad;
-      sctx.fillRect(0, 0, 32, 256);
-      return new THREE.CanvasTexture(c);
+      sctx.fillRect(0, 0, c.width, c.height);
+      // Soft, seamless high cloud veils add depth without obscuring the aircraft.
+      if (stops !== undefined && stops[0][1] !== '#050b18') {
+        const im=sctx.getImageData(0,0,c.width,c.height), a=im.data;
+        for(let y=0;y<c.height;y++) for(let x=0;x<c.width;x++){
+          const i=(y*c.width+x)*4, v=y/c.height;
+          const band=Math.max(0,1-Math.abs(v-0.52)/0.32);
+          const alpha=window.CAASceneDetail.cloudDensity(x/c.width,v)*band*0.26;
+          a[i]+=(245-a[i])*alpha;a[i+1]+=(249-a[i+1])*alpha;a[i+2]+=(255-a[i+2])*alpha;
+        }
+        sctx.putImageData(im,0,0);
+      }
+      const tex=new THREE.CanvasTexture(c);
+      tex.colorSpace=THREE.SRGBColorSpace;
+      tex.wrapS=THREE.RepeatWrapping;
+      return tex;
     };
 
     this.daySkyTex = makeSkyTex([
@@ -129,8 +143,8 @@ class CAAFieldScene {
       [1.0, '#2c4870']
     ]);
 
-    const skyGeo = new THREE.SphereGeometry(240, 32, 20);
-    this.skyMat = new THREE.MeshBasicMaterial({ map: this.daySkyTex, side: THREE.BackSide, fog: false });
+    const skyGeo = new THREE.SphereGeometry(240, 48, 24);
+    this.skyMat = new THREE.MeshBasicMaterial({ map: this.daySkyTex, side: THREE.BackSide, fog: false, toneMapped: false });
     this.scene.add(new THREE.Mesh(skyGeo, this.skyMat));
   }
 
@@ -201,13 +215,20 @@ class CAAFieldScene {
     const gctx = grassCanvas.getContext('2d');
     gctx.fillStyle = '#447043';
     gctx.fillRect(0, 0, 512, 512);
-    for (let i = 0; i < 12000; i++) {
-      const x = Math.random() * 512;
-      const y = Math.random() * 512;
-      gctx.fillStyle = Math.random() > 0.5 ? 'rgba(96,146,78,0.28)' : 'rgba(46,84,48,0.28)';
-      gctx.fillRect(x, y, 2, 2);
+    // Multi-scale grass colour, deterministic so the field does not change on reload.
+    const random=window.CAASceneDetail.random(1873);
+    const grassImage=gctx.getImageData(0,0,512,512), pixels=grassImage.data;
+    for(let y=0;y<512;y++)for(let x=0;x<512;x++){
+      const i=(y*512+x)*4;
+      const patch=window.CAASceneDetail.noise(x/64,y/64,8,17)-0.5;
+      const grain=(random()-0.5)*20;
+      pixels[i]=70+patch*22+grain;pixels[i+1]=111+patch*28+grain;
+      pixels[i+2]=60+patch*12+grain*0.6;pixels[i+3]=255;
     }
+    gctx.putImageData(grassImage,0,0);
     const grassTex = new THREE.CanvasTexture(grassCanvas);
+    grassTex.colorSpace=THREE.SRGBColorSpace;
+    grassTex.anisotropy=Math.min(8,this.renderer.capabilities.getMaxAnisotropy());
     grassTex.wrapS = grassTex.wrapT = THREE.RepeatWrapping;
     grassTex.repeat.set(40, 40);
 
@@ -241,33 +262,29 @@ class CAAFieldScene {
     });
 
     // 3. 天空立體積雲群（隨風緩慢漂浮）
-    const cloudMat = new THREE.MeshStandardMaterial({
-      color: 0xffffff,
-      roughness: 0.9,
-      metalness: 0.0,
-      fog: false
-    });
-    const cloudSeeds = [
-      [-65, 44, -95, 1.2], [25, 48, -110, 1.45], [88, 42, -85, 1.1],
-      [-92, 40, -25, 1.0], [96, 46, -15, 1.25]
-    ];
-    cloudSeeds.forEach(([cx, cy, cz, cs]) => {
-      const cg = new THREE.Group();
-      const puffs = [
-        [0, 0, 0, 4.8, 2.5, 3.8],
-        [-3.8, -0.4, 0.5, 3.5, 2.0, 3.0],
-        [4.0, -0.3, -0.4, 3.8, 2.1, 3.2],
-        [1.2, 1.1, 0.2, 3.2, 2.0, 2.8]
-      ];
-      puffs.forEach(([px, py, pz, sx, sy, sz]) => {
-        const m = new THREE.Mesh(new THREE.SphereGeometry(1, 14, 10), cloudMat);
-        m.scale.set(sx * cs, sy * cs, sz * cs);
-        m.position.set(px * cs, py * cs, pz * cs);
-        cg.add(m);
-      });
-      cg.position.set(cx, cy, cz);
-      this.scene.add(cg);
-      this.clouds.push(cg);
+    const cloudCanvas=document.createElement('canvas');
+    cloudCanvas.width=cloudCanvas.height=128;
+    const cc=cloudCanvas.getContext('2d'), ci=cc.createImageData(128,128);
+    for(let y=0;y<128;y++)for(let x=0;x<128;x++){
+      const dx=(x-63.5)/63.5,dy=(y-63.5)/63.5;
+      const edge=Math.max(0,1-dx*dx-dy*dy);
+      const n=window.CAASceneDetail.noise(x/18,y/18,8,27);
+      const i=(y*128+x)*4, shade=235+16*(1-y/128);
+      ci.data[i]=shade;ci.data[i+1]=shade+2;ci.data[i+2]=255;
+      ci.data[i+3]=255*Math.min(1,edge*edge*(0.6+n*0.8));
+    }
+    cc.putImageData(ci,0,0);
+    const cloudTex=new THREE.CanvasTexture(cloudCanvas);
+    cloudTex.colorSpace=THREE.SRGBColorSpace;
+    const cloudMat=new THREE.SpriteMaterial({map:cloudTex,transparent:true,opacity:0.68,depthWrite:false,fog:false});
+    const cloudSeeds=[[-65,44,-95,1.2],[25,48,-110,1.45],[88,42,-85,1.1],[-92,40,-25,1.0],[96,46,-15,1.25]];
+    cloudSeeds.forEach(([cx,cy,cz,cs])=>{
+      const cg=new THREE.Group();
+      for(const [x,y,z,w,h] of [[0,0,0,20,6],[-8,-.5,1,14,5],[8,-.5,-1,15,5],[2,1.4,0,12,5]]){
+        const m=new THREE.Sprite(cloudMat);
+        m.position.set(x*cs,y*cs,z*cs);m.scale.set(w*cs,h*cs,1);cg.add(m);
+      }
+      cg.position.set(cx,cy,cz);this.scene.add(cg);this.clouds.push(cg);
     });
 
     // 4. 考場外圍白色安全圍欄（航站標準低矮護欄，界定草地與鋪面邊界）
@@ -496,11 +513,60 @@ class CAAFieldScene {
     this.fiveEdgeShelterObjects=group.children.slice(shelterStart).map(mesh=>({mesh,x:mesh.position.x}));
     // 遠端低層建物與獨立電桿：出現在公開照片的平原地景中，提供穩定背景而非飛行障礙。
     const buildings=[[-31,-65,9,3.4,6],[-11,-89,12,6.5,8],[14,-72,8,4.7,6],[33,-74,9,8.2,7],[48,-62,12,3.2,7]];
-    for(const [x,z,w,h,d] of buildings){
-      box(w,h,d,x,h/2,z,concrete);box(w+0.4,0.18,d+0.4,x,h+0.09,z,roof);
-      const floors=Math.max(1,Math.floor(h/2.6));
-      for(let k=0;k<floors;k++)for(let j=0;j<3;j++)box(w*0.16,0.9,0.04,x+(j-1)*w*0.27,1.7+k*2.5,z+d/2+0.03,glass);
+    const facade=[mat(0xbfc4bb),mat(0xd1cbb9),mat(0xc4cecd)];
+    const frame=mat(0x717e7f), sill=mat(0xa9b1aa);
+    const glazing=[mat(0x466a77),mat(0x698893),mat(0x54727c)];
+    buildings.forEach(([x,z,w,h,d],bi)=>{
+      box(w,h,d,x,h/2,z,facade[bi%facade.length]);
+      box(w+0.5,0.18,d+0.5,x,h+0.09,z,roof);
+      box(w+0.18,0.14,d+0.18,x,0.18,z,gray);
+      // Roof parapet and service enclosure give buildings a readable silhouette.
+      box(w+0.12,0.27,0.14,x,h+0.25,z+d/2,concrete);
+      box(1.6,0.55,1.1,x-w*0.22,h+0.43,z,roof);
+      const floors=Math.max(1,Math.floor(h/2.6)), cols=Math.max(3,Math.floor(w/2.0));
+      for(let k=0;k<floors;k++){
+        const y=1.55+k*2.5;
+        if(k>0)box(w+0.12,0.12,0.16,x,k*2.5+0.15,z+d/2+0.04,sill);
+        for(let j=0;j<cols;j++){
+          const wx=x+(j-(cols-1)/2)*(w-0.8)/cols, ww=(w-0.8)/cols*0.71;
+          box(ww+0.13,1.12,0.09,wx,y,z+d/2+0.035,frame);
+          box(ww,0.94,0.10,wx,y,z+d/2+0.07,glazing[(j+k+bi)%3]);
+          box(0.035,0.98,0.12,wx,y,z+d/2+0.09,frame);
+          box(ww+0.18,0.07,0.22,wx,y-0.55,z+d/2+0.10,sill);
+        }
+      }
+    });
+    // Distant varied tree line, batched into two instanced meshes. It stays
+    // outside the training area and is purely a visual distance reference.
+    const rng=window.CAASceneDetail.random(823);
+    const leafCanvas=document.createElement('canvas');leafCanvas.width=leafCanvas.height=128;
+    const lc=leafCanvas.getContext('2d'), li=lc.createImageData(128,128);
+    const leafRand=window.CAASceneDetail.random(721);
+    for(let y=0;y<128;y++)for(let x=0;x<128;x++){
+      const i=(y*128+x)*4;
+      const v=195+40*window.CAASceneDetail.noise(x/4,y/4,32,33)+20*leafRand();
+      li.data[i]=li.data[i+1]=li.data[i+2]=v;li.data[i+3]=255;
     }
+    lc.putImageData(li,0,0);
+    const leafMap=new THREE.CanvasTexture(leafCanvas);leafMap.colorSpace=THREE.SRGBColorSpace;
+    const crowns=new THREE.InstancedMesh(new THREE.IcosahedronGeometry(1,2),
+      new THREE.MeshStandardMaterial({map:leafMap,roughness:0.95}),240);
+    const trunks=new THREE.InstancedMesh(new THREE.CylinderGeometry(0.10,0.17,1,7),roof,48);
+    const dummy=new THREE.Object3D(), leafColors=[0x416b40,0x567c48,0x60834c,0x375d3c];
+    let ci=0, ti=0;
+    for(let i=0;i<48;i++){
+      const x=-65+i*2.8+(rng()-.5)*2.8,z=-49-rng()*13, h=1.6+rng()*2.8;
+      dummy.position.set(x,h*.38,z);dummy.scale.set(1,h*.76,1);dummy.rotation.set(0,0,0);dummy.updateMatrix();trunks.setMatrixAt(ti++,dummy.matrix);
+      for(let j=0;j<5;j++){
+        const a=j*1.2566, r=j===0?0:0.65;
+        dummy.position.set(x+Math.cos(a)*r,h*(j===0?1:0.84),z+Math.sin(a)*r);
+        dummy.scale.set(0.75+rng()*.55,0.60+rng()*.48,0.75+rng()*.55);
+        dummy.rotation.set(0,rng()*6.28,0);dummy.updateMatrix();
+        crowns.setMatrixAt(ci,dummy.matrix);crowns.setColorAt(ci,new THREE.Color(leafColors[Math.floor(rng()*4)]));ci++;
+      }
+    }
+    crowns.instanceMatrix.needsUpdate=true;trunks.instanceMatrix.needsUpdate=true;
+    group.add(crowns,trunks);
     const poleMat=mat(0x9b9e93);
     for(const x of [-32,-15,4,25,40]){
       const pole=new THREE.Mesh(new THREE.CylinderGeometry(0.09,0.13,6.7,8),poleMat);
@@ -530,14 +596,24 @@ class CAAFieldScene {
     const m2px = (m) => m * scaleX;
 
     // 1. 淺灰水泥鋪面、微小顆粒與接縫（公開考場照片參考）
-    ctx.fillStyle = '#8b8e8a';
+    ctx.fillStyle = '#969b97';
     ctx.fillRect(0, 0, canvas.width, canvas.height);
-    for (let i = 0; i < 28000; i++) {
-      const rx = Math.random() * canvas.width;
-      const ry = Math.random() * canvas.height;
-      const shade = Math.random() > 0.5 ? 'rgba(255,255,255,0.03)' : 'rgba(0,0,0,0.08)';
+    // Broad, subtle concrete curing variation under the painted markings.
+    const mottled=document.createElement('canvas');mottled.width=mottled.height=256;
+    const mc=mottled.getContext('2d'), mi=mc.createImageData(256,256);
+    for(let y=0;y<256;y++)for(let x=0;x<256;x++){
+      const i=(y*256+x)*4, n=window.CAASceneDetail.noise(x/16,y/16,16,91);
+      const v=115+45*n;mi.data[i]=v;mi.data[i+1]=v+3;mi.data[i+2]=v+1;mi.data[i+3]=255;
+    }
+    mc.putImageData(mi,0,0);ctx.save();ctx.globalAlpha=0.28;
+    ctx.drawImage(mottled,0,0,canvas.width,canvas.height);ctx.restore();
+    const surfaceRandom=window.CAASceneDetail.random(401);
+    for (let i = 0; i < 72000; i++) {
+      const rx = surfaceRandom() * canvas.width;
+      const ry = surfaceRandom() * canvas.height;
+      const shade = surfaceRandom() > 0.5 ? 'rgba(255,255,255,0.03)' : 'rgba(0,0,0,0.08)';
       ctx.fillStyle = shade;
-      ctx.fillRect(rx, ry, 2, 2);
+      ctx.fillRect(rx, ry, 1, 1);
     }
 
     // 水泥伸縮縫，讓近／遠地面有等距尺度。
@@ -772,7 +848,8 @@ class CAAFieldScene {
     ctx.fillText('監評席', px(2.7), pz(8.25));
 
     const tarmacTex = new THREE.CanvasTexture(canvas);
-    tarmacTex.anisotropy = this.renderer.capabilities.getMaxAnisotropy();
+    tarmacTex.colorSpace=THREE.SRGBColorSpace;
+    tarmacTex.anisotropy = Math.min(8,this.renderer.capabilities.getMaxAnisotropy());
 
     const tarmacGeo = new THREE.PlaneGeometry(worldW, worldH);
     const tarmacMat = new THREE.MeshStandardMaterial({
@@ -1754,8 +1831,9 @@ class CAAFieldScene {
 
     // 6. 目標導引光圈呼吸動畫與天空積雲微幅漂移
     if (this.clouds && this.clouds.length > 0) {
-      const driftX = (wind.x || 0.6) * 0.14 * dt;
-      const driftZ = (wind.z || 0.2) * 0.14 * dt;
+      // In zero wind clouds remain still; never substitute a fake wind vector.
+      const driftX = wind.x * 0.14 * dt;
+      const driftZ = wind.z * 0.14 * dt;
       this.clouds.forEach((cl) => {
         cl.position.x += driftX;
         cl.position.z += driftZ;
